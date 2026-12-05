@@ -42,7 +42,7 @@ dev = [
     "pytest-sugar>=1.0",
     # Tests the optional polars output; rtcompat because the default polars
     # runtime needs AVX2, which some dev machines lack.
-    "polars[rtcompat]>=1.0",
+    "polars[rtcompat]>=2.2.0",
 ]
 typing = [
     "pandas-stubs>=2.2",
