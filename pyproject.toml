@@ -3,7 +3,7 @@ name = "bls-api"
 version = "0.1.0"
 description = "Python wrapper for the U.S. Bureau of Labor Statistics (BLS) Public Data API: many series over many years in chunked, quota-counted queries, with dates from BLS period codes, footnotes, net and percent changes, catalog metadata, incremental CSV updates and a CLI, as pandas or polars DataFrames."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Hugo Morão", email = "132693995+hmorao95@users.noreply.github.com" }]
 keywords = ["bls", "bureau of labor statistics", "cpi", "employment", "unemployment", "time series", "economics", "api"]
@@ -95,7 +95,7 @@ ignore-overloaded-functions = true
 # ruff
 # --------------------------------------------------------------------------- #
 [tool.ruff]
-target-version = "py310"
+target-version = "py312"
 src = ["src", "tests"]
 line-length = 88
 indent-width = 4
@@ -202,6 +202,7 @@ strict = true
 # --------------------------------------------------------------------------- #
 [tool.mypy]
 files = ["src", "tests"]
+python_version = "3.12"
 pretty = true
 strict = true
 show_error_context = true

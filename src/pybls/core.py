@@ -284,7 +284,7 @@ def _this_year() -> int:
     Returns:
         int: The year.
     """
-    return dt.datetime.now(dt.timezone.utc).year
+    return dt.datetime.now(dt.UTC).year
 
 
 def _span(start: object, end: object) -> tuple[int, int]:

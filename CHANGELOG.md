@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Python 3.12 is the minimum supported version (3.10 reached end of life in
+  October 2026). CI runs on 3.12.
+- Lock refreshed; soupsieve 4.x (security fixes).
+
 ### Added
 
 - `BLS` client for the BLS Public Data API v2, with an optional registration
