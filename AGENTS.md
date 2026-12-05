@@ -1,0 +1,125 @@
+# Agent guide
+
+Instructions for AI coding agents working in this repository. Human contributors
+may find it useful too.
+
+## What this is
+
+`bls-api` (import package `pybls`) is a small, typed Python wrapper around the
+U.S. Bureau of Labor Statistics (BLS) Public Data API v2. It fetches any
+number of series over any span of years, splitting the request into queries
+under the API's per-query caps and counting each against the daily quota;
+returns pandas or polars DataFrames with a date parsed from the BLS period
+code and the footnotes kept; gives the latest observation, catalog metadata
+and the survey list; keeps CSV extracts current incrementally; and has a
+python-fire CLI. The registration key is optional (`BLS_API_KEY`).
+
+Layout:
+
+- `src/pybls/`: the package (`core.py` is the whole implementation;
+  `__init__.py` re-exports; `__main__.py` enables `python -m pybls`).
+- `tests/`: pytest suite on recorded and synthetic BLS answers
+  (`tests/fixtures/`, see its `NOTICE.md`). No network.
+- `outputs/`: default destination for CLI extracts (contents gitignored).
+- `docs/`: Sphinx site (MyST pages, autodoc API reference), built by
+  `.github/workflows/docs.yml`, not deployed.
+
+Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
+pinned by git tag in `pyproject.toml`: the package logger, key redaction, CLI
+logging and `run()`, `RateLimit` / `Throttle` / `RetryPolicy` /
+`get_with_retries`, the tidy and polars helpers, the incremental-update
+helpers and `write_frame`. Fix shared bugs there, release a tag, then bump
+the pin here.
+
+## BLS limits and quirks (keep handling them)
+
+- Limits (https://www.bls.gov/developers/api_faqs.htm, read 2026-12-05):
+  without a key 25 queries a day, 25 series and 10 years per query; with a
+  key 500 queries a day, 50 series and 20 years per query; both 50 requests
+  per 10 seconds. They are `RATE_LIMIT`, `RATE_LIMIT_KEYED`, `MAX_SERIES*`
+  and `MAX_YEARS*` in `core.py`; keep the README's "Request limits" in step.
+- Every request waits on one `Throttle` built with the client's limit and
+  key `api.bls.gov` (no key) or `api.bls.gov-keyed` (key). The two keys keep
+  the two daily ledgers apart: BLS counts keyless queries per address and
+  keyed ones per key, and one shared ledger would apply the keyless 25.
+- Data queries are POSTs, which wrapkit's `get_with_retries` does not do:
+  `BLS._post` has its own retry loop on the same `RetryPolicy`. Only 5xx
+  answers and dropped connections are retried. A 429 is never retried (no
+  short wait resets a daily quota) and raises `QuotaExhausted`.
+- BLS refuses queries with HTTP 200: `status` is `REQUEST_NOT_PROCESSED` or
+  `REQUEST_FAILED` and `message` says why. The daily-threshold message raises
+  `QuotaExhausted`; key problems say keys are renewed once a year. Messages
+  of a successful answer (unknown series, years without data) are logged as
+  warnings.
+- Calculations, annual averages and catalog data need a key: the client
+  raises `ValueError` without one instead of letting BLS drop them silently.
+  Keyless answers still carry `M13` annual averages for some series.
+- BLS writes `-` for a value it did not publish (October 2025 CPI, after the
+  lapse in appropriations), with an explanatory footnote: the value is NaN
+  and the row is kept.
+- Annual averages (`M13`, `Q05`, `S03`) are dated 1 January with frequency
+  `annual_average`, so they never collide with the first period of a year.
+
+## Setup
+
+```bash
+uv sync
+```
+
+`.python-version` pins Python 3.12 locally (3.10/3.11 read `.pth` files in the
+ANSI code page, breaking the editable install under a non-ASCII path). CI runs
+on 3.10 via `UV_PYTHON`. To test 3.10 locally:
+`UV_PROJECT_ENVIRONMENT=$LOCALAPPDATA/Temp/bls-api310 PYTHONPATH=src uv run -p 3.10 pytest`.
+
+## Quality gate (must pass before every commit)
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run codespell src tests docs README.md CHANGELOG.md
+uv run deptry src
+uv run interrogate -c pyproject.toml src tests         # docstring coverage >= 95%
+uv run mypy                                             # strict
+uv run ty check
+uv run pytest                                           # coverage >= 95%; also pyproject == CITATION == README
+uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+`uv run pytest -m live` runs one smoke test against the real API (one query
+of the daily quota).
+
+Do not weaken the gate to make it pass. Fix the code, or add a narrowly
+scoped ignore with a comment explaining why.
+
+## Conventions
+
+- **Docstrings**: Google style with typed `Args:` / `Returns:` / `Raises:`.
+- **Typing**: `mypy --strict`; `from __future__ import annotations`.
+- **Exceptions**: assign the message to `msg`, then raise. API errors are
+  `BLSError` (a `RuntimeError`); a used-up quota is wrapkit's
+  `QuotaExhausted`.
+- **HTTP**: data queries go through `BLS._post`, other calls through
+  `BLS._get`; both check the answer with `_check`. Tests stub the session.
+- **Secrets**: the key travels in the POST body only, is registered with the
+  redaction filter, and is never logged, shown in `repr` or written to a file.
+- **No cache**: the client stores no answers on disk. Do not add a cache;
+  files are written only by the exports the user asks for. The only memo is
+  the per-client catalog metadata (`_catalog`), in memory. The daily-quota
+  ledger (request times only) is wrapkit's.
+
+## Tests
+
+- Never hit the network: use `_FakeSession` / `_client` in
+  `tests/test_pybls.py`. `_echo` answers any query with synthetic rows.
+- `tests/conftest.py` records sleeps, resets the shared throttle, moves the
+  quota ledger to a temporary folder and unsets `BLS_API_KEY`.
+- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+
+## Git and releases
+
+- Work on a branch, open a PR, squash-merge once CI is green.
+- Commit as the repo owner. Do not skip hooks.
+- Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
+  the version in `pyproject.toml`, `CITATION.cff`, the README citation and
+  `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
+- The package is not on PyPI; the Publish workflow is manual.

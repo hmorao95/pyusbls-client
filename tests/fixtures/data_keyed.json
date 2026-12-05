@@ -1,0 +1,92 @@
+{
+  "status": "REQUEST_SUCCEEDED",
+  "responseTime": 120,
+  "message": [],
+  "Results": {
+    "series": [
+      {
+        "seriesID": "XXSYN0000001",
+        "catalog": {
+          "series_title": "Synthetic monthly index, seasonally adjusted",
+          "series_id": "XXSYN0000001",
+          "seasonality": "Seasonally Adjusted",
+          "survey_name": "Synthetic Survey",
+          "survey_abbreviation": "XX",
+          "measure_data_type": "Index"
+        },
+        "data": [
+          {
+            "year": "2025",
+            "period": "M13",
+            "periodName": "Annual",
+            "value": "101.5",
+            "footnotes": [{}]
+          },
+          {
+            "year": "2025",
+            "period": "M02",
+            "periodName": "February",
+            "latest": "true",
+            "value": "102.0",
+            "footnotes": [{"code": "P", "text": "preliminary"}],
+            "calculations": {
+              "net_changes": {"1": "1.0", "3": "2.0", "6": "3.0", "12": "4.0"},
+              "pct_changes": {"1": "1.0", "3": "2.0", "6": "3.0", "12": "4.1"}
+            }
+          },
+          {
+            "year": "2025",
+            "period": "M01",
+            "periodName": "January",
+            "value": "101.0",
+            "footnotes": [{}],
+            "calculations": {
+              "net_changes": {"1": "0.5", "3": "1.5", "6": "2.5", "12": "3.5"},
+              "pct_changes": {"1": "0.5", "3": "1.5", "6": "2.5", "12": "3.6"}
+            }
+          }
+        ]
+      },
+      {
+        "seriesID": "XXSYN0000002",
+        "data": [
+          {
+            "year": "2025",
+            "period": "S03",
+            "periodName": "Annual",
+            "value": "50.0",
+            "footnotes": [{}]
+          },
+          {
+            "year": "2025",
+            "period": "S02",
+            "periodName": "2nd Half",
+            "value": "-",
+            "footnotes": [{"code": "U", "text": "not available"}, {"code": "X"}]
+          },
+          {
+            "year": "2025",
+            "period": "S01",
+            "periodName": "1st Half",
+            "value": "49.0",
+            "footnotes": [{}]
+          },
+          {
+            "year": "2024",
+            "period": "A01",
+            "periodName": "Annual",
+            "value": "48.0",
+            "footnotes": [{}]
+          },
+          {
+            "year": "2024",
+            "period": "W05",
+            "periodName": "Unknown",
+            "value": "1.0",
+            "footnotes": []
+          }
+        ]
+      }
+    ]
+  }
+}

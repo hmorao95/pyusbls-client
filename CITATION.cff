@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "bls-api"
+abstract: >-
+  A small Python wrapper for the U.S. Bureau of Labor Statistics (BLS) Public Data API that fetches any number of series over any span of years in chunked queries counted against the API's daily quota, returns tidy pandas or polars DataFrames with dates from BLS period codes and footnotes, net and percent changes and catalog metadata, keeps CSV extracts current incrementally and has a command-line interface.
+type: software
+authors:
+  - family-names: "Morão"
+    given-names: "Hugo"
+    email: "132693995+hmorao95@users.noreply.github.com"
+version: "0.1.0"
+license: MIT
+repository-code: "https://github.com/hmorao95/bls-api"
+url: "https://github.com/hmorao95/bls-api"
+keywords:
+  - bls
+  - bureau of labor statistics
+  - cpi
+  - employment
+  - time series
+  - python
+references:
+  - type: data
+    title: "BLS Public Data API"
+    authors:
+      - name: "U.S. Bureau of Labor Statistics"
+    url: "https://www.bls.gov/developers/"
+    notes: "Underlying data accessed through this wrapper. BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov."

@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com),
+and this project adheres to [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+### Added
+
+- `BLS` client for the BLS Public Data API v2, with an optional registration
+  key from `BLS_API_KEY`.
+- `BLS.get_data`: any number of series over any span of years, split into
+  queries of at most 25 series and 10 years (50 and 20 with a key); dates
+  from the BLS period codes (`M01`-`M12`, `M13`, `Q01`-`Q05`, `S01`-`S03`,
+  `A01`), footnotes kept, values BLS writes as `-` read as missing; optional
+  net and percent changes, annual averages and catalog metadata (with a key);
+  the tidy shape shared with the sibling wrappers; polars output.
+- `BLS.latest`, `BLS.catalog`, `BLS.surveys`.
+- `to_csv`, `to_excel`, `to_parquet`, `to_json`, `new_observations` and
+  `update_csv` (incremental, with a five-year look-back for revisions).
+- Request limits from the BLS FAQ (read 2026-12-05): 25 queries a day
+  without a key and 500 with one, counted over a rolling 24 hours in two
+  separate ledgers; one request every 0.2 s (50 per 10 seconds). A 429 and
+  BLS's "daily threshold" message raise `QuotaExhausted` and are not retried.
+- The `bls-api` command-line interface: `data`, `latest`, `catalog`,
+  `surveys`, `update-csv`.
+
+[Unreleased]: https://github.com/hmorao95/bls-api/commits/main
