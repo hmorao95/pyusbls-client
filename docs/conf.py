@@ -1,15 +1,15 @@
-"""Sphinx configuration for the bls-api documentation site."""
+"""Sphinx configuration for the pybls-client documentation site."""
 
 from __future__ import annotations
 
 from importlib import metadata
 
-project = "bls-api"
+project = "pybls-client"
 author = "Hugo Morão"
 copyright = "2026, Hugo Morão"  # noqa: A001 - Sphinx requires this global name
 
 try:
-    release = metadata.version("bls-api")
+    release = metadata.version("pybls-client")
 except metadata.PackageNotFoundError:  # pragma: no cover - not installed
     release = "0.0.0"
 version = release
@@ -38,8 +38,8 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
-html_title = "bls-api"
+html_title = "pybls-client"
 html_theme_options = {
-    "github_url": "https://github.com/hmorao95/bls-api",
+    "github_url": "https://github.com/hmorao95/pybls-client",
     "navigation_with_keys": True,
 }

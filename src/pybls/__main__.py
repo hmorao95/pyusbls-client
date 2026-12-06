@@ -3,7 +3,7 @@ Module entry point enabling ``python -m pybls``.
 
 Running the package as a module delegates to :func:`pybls.core.main`, which
 launches the Fire-generated command-line interface, the same as the
-``bls-api`` console script.
+``pybls-client`` console script.
 """
 
 from __future__ import annotations

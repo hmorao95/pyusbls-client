@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`bls-api` (import package `pybls`) is a small, typed Python wrapper around the
+`pybls-client` (import package `pybls`) is a small, typed Python wrapper around the
 U.S. Bureau of Labor Statistics (BLS) Public Data API v2. It fetches any
 number of series over any span of years, splitting the request into queries
 under the API's per-query caps and counting each against the daily quota;
@@ -25,11 +25,11 @@ Layout:
   `.github/workflows/docs.yml`, not deployed.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-pinned by git tag in `pyproject.toml`: the package logger, key redaction, CLI
+a PyPI dependency (`wrapkit>=0.4,<0.5`): the package logger, key redaction, CLI
 logging and `run()`, `RateLimit` / `Throttle` / `RetryPolicy` /
 `get_with_retries`, the tidy and polars helpers, the incremental-update
-helpers and `write_frame`. Fix shared bugs there, release a tag, then bump
-the pin here.
+helpers and `write_frame`. Fix shared bugs there, release it to PyPI, then bump
+the requirement here.
 
 ## BLS limits and quirks (keep handling them)
 
@@ -113,6 +113,14 @@ scoped ignore with a comment explaining why.
   quota ledger to a temporary folder and unsets `BLS_API_KEY`.
 - CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
 
+## Citation and data terms
+
+Keep `CITATION.cff` and the README citation in step with each release (the
+author e-mail is the GitHub no-reply address), and keep the README "Data and
+terms" section true: the MIT License covers the code only, BLS's public-domain
+terms, credit line and disclaimer are stated, and nothing that BLS's terms
+forbid redistributing is committed or shipped in the package.
+
 ## Git and releases
 
 - Work on a branch, open a PR, squash-merge once CI is green.
@@ -120,4 +128,6 @@ scoped ignore with a comment explaining why.
 - Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
   the version in `pyproject.toml`, `CITATION.cff`, the README citation and
   `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is not on PyPI; the Publish workflow is manual.
+- The package is on PyPI as `pybls-client`. Publishing a GitHub release runs
+  `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
+  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.

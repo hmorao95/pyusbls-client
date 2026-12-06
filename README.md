@@ -1,12 +1,13 @@
-# bls-api
+# pybls-client
 
-[![CI](https://github.com/hmorao95/bls-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/bls-api/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/pybls-client.svg)](https://pypi.org/project/pybls-client/)
+[![CI](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
 A small, typed Python wrapper for the U.S. Bureau of Labor Statistics (BLS)
 [Public Data API](https://www.bls.gov/developers/): consumer prices,
@@ -35,32 +36,26 @@ own codes (`M01`, `M13`, `Q05`, ...). This wrapper handles that for you:
 
 ## Quickstart
 
-You need [git](https://git-scm.com/downloads) and
-[uv](https://docs.astral.sh/uv/). A key is optional.
+Install it from PyPI (Python 3.12 or newer). A key is optional.
 
 ```bash
-git clone https://github.com/hmorao95/bls-api.git
-cd bls-api
-uv sync
+uv add pybls-client        # or: pip install pybls-client
+uv add "pybls-client[polars]"        # polars output; or: pip install "pybls-client[polars]"
+```
 
+The import name is `pybls` and the command is `pybls-client`.
+In a uv project, run it with `uv run` (with pip, drop that prefix):
+
+```bash
 # CPI-U (all items, not seasonally adjusted) and the unemployment rate, 2015-today
-uv run bls-api data CUUR0000SA0,LNS14000000 --start 2015 --out cpi_unrate.csv
+uv run pybls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi_unrate.csv
 
 # The latest observation of each
-uv run bls-api latest CUUR0000SA0,LNS14000000
+uv run pybls-client latest CUUR0000SA0,LNS14000000
 ```
 
-A bare output filename is written into the repo's `outputs/` folder (its
-contents are gitignored). Pass a path with a directory to write elsewhere.
-
-The package is not on PyPI. It depends on
-[wrapkit](https://github.com/hmorao95/wrapkit), which is installed from GitHub
-by tag, so install it from a clone (as above) or from GitHub:
-
-```bash
-uv add "bls-api @ git+https://github.com/hmorao95/bls-api@v0.1.0"
-uv add "bls-api[polars] @ git+https://github.com/hmorao95/bls-api@v0.1.0"  # polars output
-```
+A bare output filename is written into an `outputs/` folder in the current
+directory. Pass a path with a directory to write elsewhere.
 
 ### Registration key
 
@@ -216,13 +211,13 @@ process using both can send up to two requests per 0.2 s.
 ## Command line
 
 ```bash
-uv run bls-api data CUUR0000SA0,LNS14000000 --start 2015
-uv run bls-api data CUUR0000SA0 --start 2000 --end 2025 --tidy --out cpi.parquet
-uv run bls-api data CUUR0000SA0 --start 2020 --calculations --annual-average   # key
-uv run bls-api latest CUUR0000SA0,LNS14000000
-uv run bls-api catalog CUUR0000SA0                                           # key
-uv run bls-api surveys
-uv run bls-api update-csv labour.csv LNS14000000,CES0000000001 --start 2000
+uv run pybls-client data CUUR0000SA0,LNS14000000 --start 2015
+uv run pybls-client data CUUR0000SA0 --start 2000 --end 2025 --tidy --out cpi.parquet
+uv run pybls-client data CUUR0000SA0 --start 2020 --calculations --annual-average   # key
+uv run pybls-client latest CUUR0000SA0,LNS14000000
+uv run pybls-client catalog CUUR0000SA0                                           # key
+uv run pybls-client surveys
+uv run pybls-client update-csv labour.csv LNS14000000,CES0000000001 --start 2000
 ```
 
 Several series ids are separated by `,`. `--out` picks the format from the
@@ -238,8 +233,8 @@ shows warnings (including BLS's messages) on stderr; raise the detail or keep
 a full log:
 
 ```bash
-uv run bls-api --log-level INFO data CUUR0000SA0
-uv run bls-api --log-file run.log data CUUR0000SA0 --start 2000
+uv run pybls-client --log-level INFO data CUUR0000SA0
+uv run pybls-client --log-file run.log data CUUR0000SA0 --start 2000
 ```
 
 ## Development
@@ -263,16 +258,16 @@ uv run pytest
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-bls-api requires Python 3.12 or newer. In a clone, `uv sync` uses Python 3.12,
+pybls-client requires Python 3.12 or newer. In a clone, `uv sync` uses Python 3.12,
 set in `.python-version` (uv downloads it if needed). CI runs the checks on
 3.12.
 
 ## Citation
 
-If you use this wrapper, please cite it (see [CITATION.cff](CITATION.cff)):
+If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *bls-api* (v0.1.0) [Software].
-> https://github.com/hmorao95/bls-api
+> Morão, H. (2026). *pybls-client* (v0.1.0) [Software].
+> https://github.com/hmorao95/pybls-client
 
 Please also cite the data: U.S. Bureau of Labor Statistics, with the series
 ids and the date you retrieved them; see "Data and terms".

@@ -43,8 +43,8 @@ Example:
     >>> bls.latest("CUUR0000SA0")
 
 Command line:
-    bls-api data CUUR0000SA0,LNS14000000 --start 2015 --out cpi.csv
-    bls-api latest LNS14000000
+    pybls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi.csv
+    pybls-client latest LNS14000000
 """
 
 from __future__ import annotations
@@ -145,7 +145,9 @@ _ENV_KEY = "BLS_API_KEY"
 # Body field (and query parameter) that carries the key.
 _KEY_FIELD = "registrationkey"
 
-_USER_AGENT = user_agent("bls-api", "0.1", "https://github.com/hmorao95/bls-api")
+_USER_AGENT = user_agent(
+    "pybls-client", "0.1", "https://github.com/hmorao95/pybls-client"
+)
 
 # Statuses retried. A 429 is not: it means the daily quota (or the burst limit)
 # is used up, and no short wait resets a daily quota.
@@ -517,7 +519,7 @@ def _finish(
         pd.DataFrame | pl.DataFrame: The result.
     """
     out = _to_tidy(frame) if tidy else frame.drop(columns="_latest")
-    return _to_polars(out, "bls-api") if as_polars else out
+    return _to_polars(out, "pybls-client") if as_polars else out
 
 
 def _messages(payload: Mapping[str, Any]) -> list[str]:
@@ -1558,7 +1560,7 @@ def main() -> None:
     """
     run(
         _Cli,
-        name="bls-api",
+        name="pybls-client",
         logger=_log,
         expected=(ValueError, RuntimeError, requests.RequestException),
         bool_flags=_BOOL_FLAGS,

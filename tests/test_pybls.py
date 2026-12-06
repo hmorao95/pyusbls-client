@@ -177,7 +177,7 @@ def test_key_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_new_session_gets_user_agent() -> None:
     """A session the client makes names the package."""
-    assert "bls-api" in str(BLS().session.headers["User-Agent"])
+    assert "pybls-client" in str(BLS().session.headers["User-Agent"])
 
 
 # --------------------------------------------------------------------------- #
@@ -859,7 +859,7 @@ def test_main_error_exits_1(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """An expected error prints a short message and exits with code 1."""
-    monkeypatch.setattr(sys, "argv", ["bls-api", "data", "A1", "--calculations"])
+    monkeypatch.setattr(sys, "argv", ["pybls-client", "data", "A1", "--calculations"])
     with pytest.raises(SystemExit) as info:
         core.main()
     assert info.value.code == 1
@@ -875,7 +875,7 @@ def test_main_tidy_flag(
     monkeypatch.setattr(
         sys,
         "argv",
-        ["bls-api", "data", "A1", "--tidy", "--start", "2020", "--end", "2020"],
+        ["pybls-client", "data", "A1", "--tidy", "--start", "2020", "--end", "2020"],
     )
     core.main()
     assert "frequency" in capsys.readouterr().out

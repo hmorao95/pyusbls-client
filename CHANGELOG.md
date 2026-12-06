@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Renamed to `pybls-client` (was `pybls-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
+- Published to PyPI as `pybls-client`; wrapkit now comes from PyPI.
 - Python 3.12 is the minimum supported version (3.10 reached end of life in
   October 2026). CI runs on 3.12.
 - Lock refreshed; soupsieve 4.x (security fixes).
@@ -33,4 +35,4 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - The `bls-api` command-line interface: `data`, `latest`, `catalog`,
   `surveys`, `update-csv`.
 
-[Unreleased]: https://github.com/hmorao95/bls-api/commits/main
+[Unreleased]: https://github.com/hmorao95/pybls-client/commits/main

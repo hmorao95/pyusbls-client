@@ -16,4 +16,6 @@ Key reminders for this repo:
 - Tests never call BLS, and never count against the real quota ledger
   (`tests/conftest.py` moves it to a temporary folder).
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`, the README
-  citation and `uv.lock` together. Publishing to PyPI is manual and not set up.
+  citation and `uv.lock` together. Publishing a GitHub release uploads to PyPI (`publish.yml`).
+- Citation and data terms: keep `CITATION.cff`, the README citation and the README
+  "Data and terms" section up to date; commit or ship nothing that BLS's terms forbid redistributing.
