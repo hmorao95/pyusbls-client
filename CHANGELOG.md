@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Python 3.12 is the minimum supported version (3.10 reached end of life in
   October 2026). CI runs on 3.12.
 - Lock refreshed; soupsieve 4.x (security fixes).
+- Maintenance: pre-commit hooks are pinned to commit SHAs and also check
+  `pyproject.toml`, `uv.lock` and the GitHub workflows; `.editorconfig`, a
+  pull-request template and "Writing for human readers" and "Code review"
+  sections in `AGENTS.md` are added. No change to the package.
 
 ### Added
 
@@ -34,5 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   BLS's "daily threshold" message raise `QuotaExhausted` and are not retried.
 - The `bls-api` command-line interface: `data`, `latest`, `catalog`,
   `surveys`, `update-csv`.
+
+### Security
+
+- GitHub Actions are pinned to commit SHAs, checkouts no longer keep the
+  token, workflows get a read-only token by default (the Pages deploy job
+  alone can write), and Dependabot waits seven days before proposing a
+  new release.
 
 [Unreleased]: https://github.com/hmorao95/pybls-client/commits/main

@@ -86,6 +86,15 @@ uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 `uv run pytest -m live` runs one smoke test against the real API (one query
 of the daily quota).
 
+`uvx pre-commit run --all-files` runs the hooks in `.pre-commit-config.yaml`
+(install them once with `uvx pre-commit install`). Besides ruff, codespell,
+mypy and ty, they validate `pyproject.toml` (validate-pyproject), check that
+`uv.lock` matches it (uv-lock) and check the workflows (zizmor, actionlint,
+check-github-workflows). mypy and ty run through `uv run` at the locked
+versions; every other hook is pinned to a commit SHA. Update them with
+`uvx pre-commit autoupdate --freeze`, then set ruff and codespell back to the
+versions in `uv.lock` if it moved them past those.
+
 Do not weaken the gate to make it pass. Fix the code, or add a narrowly
 scoped ignore with a comment explaining why.
 
@@ -110,7 +119,8 @@ scoped ignore with a comment explaining why.
 - Never hit the network: use `_FakeSession` / `_client` in
   `tests/test_pybls.py`. `_echo` answers any query with synthetic rows.
 - `tests/conftest.py` records sleeps, resets the shared throttle, moves the
-  quota ledger to a temporary folder and unsets `BLS_API_KEY`.
+  quota ledger to a temporary folder (so no test counts against the real
+  ledger) and unsets `BLS_API_KEY`.
 - CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
 
 ## Citation and data terms
@@ -120,6 +130,35 @@ author e-mail is the GitHub no-reply address), and keep the README "Data and
 terms" section true: the MIT License covers the code only, BLS's public-domain
 terms, credit line and disclaimer are stated, and nothing that BLS's terms
 forbid redistributing is committed or shipped in the package.
+
+## Writing for human readers
+
+- Code comments, docstrings, docs, changelog entries, commit messages and PR
+  descriptions are read later by someone who was not in the session that
+  produced them. Write them for that reader.
+- Base public text on the final code and on facts you checked. Lead with the
+  behaviour a user sees, or the problem being fixed, then the implementation.
+  Spell functions, files and parameters exactly as the code does.
+- Leave out discarded approaches, intermediate edits, the tools and local
+  commands used, branch or draft status and the session's history, unless the
+  reader needs them to follow the change.
+- A PR description says what changed and why. It does not list the checks CI
+  runs; it does mention what CI cannot show, such as a run against the live
+  API or a decision about the source's data terms.
+- Keep existing comments that are still useful; change them only when the
+  change makes them wrong.
+- Before finishing, reread each text you changed as a reader without the
+  session's context.
+
+## Code review
+
+- Review thoroughly: report bugs, regressions, missing or weak tests, unclear
+  code, needless complexity and departures from this guide.
+- Number the findings and order them from most to least severe. Cite the file
+  and line for each, and say whether it blocks the merge.
+- Review the change itself: leave pre-existing problems in code it does not
+  touch out of it, and do not hold human authors to rules meant only for
+  agents (committing as the repo owner, for example).
 
 ## Git and releases
 
