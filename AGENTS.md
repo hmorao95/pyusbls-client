@@ -25,7 +25,7 @@ Layout:
   `.github/workflows/docs.yml`, not deployed.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-a PyPI dependency (`wrapkit>=0.5,<0.6`): the package logger, key redaction, CLI
+a PyPI dependency (`wrapkit>=0.6,<0.7`): the package logger, key redaction, CLI
 logging and `run()`, `RateLimit` / `Throttle` / `RetryPolicy` /
 `get_with_retries`, the tidy and polars helpers, the incremental-update
 helpers and `write_frame`. Fix shared bugs there, release it to PyPI, then bump
