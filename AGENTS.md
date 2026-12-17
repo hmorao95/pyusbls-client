@@ -16,10 +16,22 @@ python-fire CLI. The registration key is optional (`BLS_API_KEY`).
 
 Layout:
 
-- `src/pybls/`: the package (`core.py` is the whole implementation;
-  `__init__.py` re-exports; `__main__.py` enables `python -m pybls`).
+- `src/pybls/`: the package.
+  - `__init__.py` re-exports the public names and defines `__version__`.
+  - `client.py`: the `BLS` client, the limits and caps, the answer checks;
+    the only module that makes HTTP requests.
+  - `exceptions.py`: `BLSError` (and wrapkit's `QuotaExhausted`, re-exported).
+  - `arguments.py`: series ids, years and the per-query chunks.
+  - `parsing.py`: period codes, footnotes, observations and the frames.
+  - `incremental.py`: the last stored date and text dtypes for `update_csv`.
+  - `cli.py`: the Fire CLI, `main()` and `cli()`, the console-script entry
+    point (`pybls-client = "pybls.cli:cli"`).
+  - `__main__.py` enables `python -m pybls`.
+  `client` may import the helper modules, never `cli`.
 - `tests/`: pytest suite on recorded and synthetic BLS answers
-  (`tests/fixtures/`, see its `NOTICE.md`). No network.
+  (`tests/fixtures/`, see its `NOTICE.md`), one `test_<module>.py` per module,
+  shared fakes in `tests/fakes.py`, the live test in `test_live.py`. No
+  network.
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 - `docs/`: Sphinx site (MyST pages, autodoc API reference), built by
   `.github/workflows/docs.yml`, not deployed.
@@ -37,7 +49,7 @@ the requirement here.
   without a key 25 queries a day, 25 series and 10 years per query; with a
   key 500 queries a day, 50 series and 20 years per query; both 50 requests
   per 10 seconds. They are `RATE_LIMIT`, `RATE_LIMIT_KEYED`, `MAX_SERIES*`
-  and `MAX_YEARS*` in `core.py`; keep the README's "Request limits" in step.
+  and `MAX_YEARS*` in `client.py`; keep the README's "Request limits" in step.
 - Every request waits on one `Throttle` built with the client's limit and
   key `api.bls.gov` (no key) or `api.bls.gov-keyed` (key). The two keys keep
   the two daily ledgers apart: BLS counts keyless queries per address and
@@ -117,11 +129,12 @@ scoped ignore with a comment explaining why.
 ## Tests
 
 - Never hit the network: use `_FakeSession` / `_client` in
-  `tests/test_pybls.py`. `_echo` answers any query with synthetic rows.
+  `tests/fakes.py`. `_echo` answers any query with synthetic rows.
 - `tests/conftest.py` records sleeps, resets the shared throttle, moves the
   quota ledger to a temporary folder (so no test counts against the real
   ledger) and unsets `BLS_API_KEY`.
-- CLI tests drive fire directly: `fire.Fire(core._Cli, command=[...])`.
+- CLI tests drive fire directly: `fire.Fire(cli._Cli, command=[...])`; they
+  patch `pybls.cli.BLS`.
 
 ## Citation and data terms
 
@@ -165,8 +178,9 @@ forbid redistributing is committed or shipped in the package.
 - Work on a branch, open a PR, squash-merge once CI is green.
 - Commit as the repo owner. Do not skip hooks.
 - Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
-  the version in `pyproject.toml`, `CITATION.cff`, the README citation and
-  `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
+  the version in `pyproject.toml`, `src/pybls/__init__.py`, `CITATION.cff`,
+  the README citation and `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
 - The package is on PyPI as `pybls-client`. Publishing a GitHub release runs
   `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
-  tag, `pyproject.toml` and `CITATION.cff` agree and uploads the build.
+  tag, `pyproject.toml`, `CITATION.cff` and `__version__` agree and uploads
+  the build.

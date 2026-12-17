@@ -35,7 +35,9 @@ Issues = "https://github.com/hmorao95/pybls-client/issues"
 "Data source" = "https://www.bls.gov/developers/"
 
 [project.scripts]
-pybls-client = "pybls.core:main"
+# cli(), not main() directly: the console-script wrapper passes the entry
+# point's return value to sys.exit; cli() returns None and sets UTF-8 pipes.
+pybls-client = "pybls.cli:cli"
 
 [dependency-groups]
 dev = [

@@ -1,0 +1,125 @@
+"""Fakes shared by the tests: canned BLS answers and a fake session."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+import requests
+
+from pybls import BLS
+from pybls import client as client_module
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+KEY = "synthetic-test-key-0123456789"
+
+
+def _fixture(name: str) -> dict[str, Any]:
+    """Read a fixture answer."""
+    payload: dict[str, Any] = json.loads((FIXTURES / name).read_text("utf-8"))
+    return payload
+
+
+def _ok(series: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """A successful answer holding ``series``."""
+    return {
+        "status": "REQUEST_SUCCEEDED",
+        "message": [],
+        "Results": {"series": series or []},
+    }
+
+
+def _series(sid: str, *years: int) -> dict[str, Any]:
+    """A monthly series with January and February of each year (value = year)."""
+    data = [
+        {
+            "year": str(year),
+            "period": period,
+            "periodName": period,
+            "value": str(year + n),
+            "footnotes": [{}],
+        }
+        for year in years
+        for n, period in enumerate(("M01", "M02"))
+    ]
+    return {"seriesID": sid, "data": data}
+
+
+class _Resp:
+    """A minimal stand-in for :class:`requests.Response`."""
+
+    def __init__(
+        self,
+        status: int,
+        payload: object,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        """Store the status, body and headers."""
+        self.status_code = status
+        self.payload = payload
+        self.headers = headers or {}
+        self.text = payload if isinstance(payload, str) else json.dumps(payload)
+
+    def json(self) -> Any:
+        """Decode the body."""
+        if isinstance(self.payload, str):
+            return json.loads(self.payload)
+        return self.payload
+
+
+Reply = _Resp | Exception
+
+
+class _FakeSession:
+    """Answers POSTs from a responder or a queue, GETs from routes; records calls."""
+
+    def __init__(
+        self,
+        responder: Callable[[dict[str, Any]], Reply] | None = None,
+        queue: list[Reply] | None = None,
+        routes: dict[str, Reply] | None = None,
+    ) -> None:
+        """Keep the answers."""
+        self.responder = responder
+        self.queue = list(queue or [])
+        self.routes = routes or {}
+        self.bodies: list[dict[str, Any]] = []
+        self.gets: list[str] = []
+        self.headers: dict[str, str] = {}
+
+    def post(self, url: str, *, json: dict[str, Any], timeout: float) -> _Resp:
+        """Answer a POST to the data endpoint."""
+        assert url == client_module.DATA_URL
+        self.bodies.append(json)
+        if self.queue:
+            reply = self.queue.pop(0)
+        else:
+            assert self.responder is not None
+            reply = self.responder(json)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def get(self, url: str, **_kwargs: Any) -> _Resp:
+        """Answer a GET from the routes."""
+        self.gets.append(url)
+        reply = self.routes[url]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def _echo(body: dict[str, Any]) -> _Resp:
+    """Answer every asked series with January and February of every asked year."""
+    years = range(int(body["startyear"]), int(body["endyear"]) + 1)
+    return _Resp(200, _ok([_series(s, *years) for s in body["seriesid"]]))
+
+
+def _client(session: _FakeSession, *, key: str | None = None, **kwargs: Any) -> BLS:
+    """A client on a fake session."""
+    return BLS(api_key=key, session=cast("requests.Session", session), **kwargs)

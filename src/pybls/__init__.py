@@ -5,7 +5,10 @@ This package wraps the U.S. Bureau of Labor Statistics (BLS) Public Data API:
 the observations of any number of series (split into counted queries under
 the API's series, year and daily caps), the latest observation of each
 series, catalog metadata, the survey list, and incremental CSV updates. The
-implementation lives in :mod:`pybls.core`; the names most callers need are
+implementation lives in :mod:`pybls.client` (the client),
+:mod:`pybls.exceptions`, :mod:`pybls.arguments` (series ids and years),
+:mod:`pybls.parsing` (BLS answers), :mod:`pybls.incremental` and
+:mod:`pybls.cli` (the command line); the names most callers need are
 re-exported here, so ``from pybls import BLS`` is enough.
 
 Exports:
@@ -25,7 +28,8 @@ Exports:
 
 from __future__ import annotations
 
-from pybls.core import (
+from pybls.cli import main
+from pybls.client import (
     BASE_URL,
     BLS,
     DATA_URL,
@@ -35,10 +39,11 @@ from pybls.core import (
     MAX_YEARS_KEYED,
     RATE_LIMIT,
     RATE_LIMIT_KEYED,
-    BLSError,
-    QuotaExhausted,
-    main,
 )
+from pybls.exceptions import BLSError, QuotaExhausted
+
+#: The package version (also in pyproject.toml and CITATION.cff).
+__version__ = "0.1.0"
 
 __all__ = [
     "BASE_URL",

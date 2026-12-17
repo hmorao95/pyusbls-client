@@ -2,10 +2,12 @@
 
 [![PyPI](https://img.shields.io/pypi/v/pybls-client.svg)](https://pypi.org/project/pybls-client/)
 [![CI](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/pybls-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/docs.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
+[![zizmor](https://img.shields.io/badge/%F0%9F%8C%88-zizmor-white?labelColor=white)](https://zizmor.sh/)
 [![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://keepachangelog.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/license/mit)
 
@@ -236,6 +238,54 @@ a full log:
 uv run pybls-client --log-level INFO data CUUR0000SA0
 uv run pybls-client --log-file run.log data CUUR0000SA0 --start 2000
 ```
+
+## Layout
+
+<!-- docs-layout-start -->
+
+The package follows the [layout shared by every wrapkit-based
+wrapper](https://github.com/hmorao95/wrapkit#wrapper-layout): `client.py` is
+the only module that makes HTTP requests and `cli.py` holds the command line
+and its entry point `pybls.cli:cli`.
+
+```text
+src/pybls/
+  __init__.py          Public package interface for `pybls`.
+  __main__.py          Run the command-line interface as `python -m pybls`.
+  arguments.py         Checking and splitting the arguments of a query: series
+                       ids and years (no HTTP).
+  cli.py               Command-line interface: the `pybls-client` console
+                       script and `python -m pybls`.
+  client.py            Client for the U.S. Bureau of Labor Statistics (BLS)
+                       Public Data API.
+  exceptions.py        Exceptions raised by `pybls`.
+  incremental.py       Incremental CSV updates: the last stored date and
+                       matching text dtypes (no HTTP).
+  parsing.py           Reading BLS answers: period codes, footnotes,
+                       observations and the frames (no HTTP).
+tests/
+  __init__.py          Tests for pybls (never the network, but for the
+                       live-marked test).
+  conftest.py          Shared pytest fixtures.
+  fakes.py             Fakes shared by the tests: canned BLS answers and a fake
+                       session.
+  test_arguments.py    Tests for `pybls.arguments`: years and series ids.
+  test_cli.py          Tests for `pybls.cli`: the Fire commands and the entry
+                       point.
+  test_client.py       Tests for `pybls.client`, on recorded and synthetic BLS
+                       answers.
+  test_exceptions.py   Tests for `pybls.exceptions`.
+  test_incremental.py  Tests for `pybls.incremental`.
+  test_init.py         Tests for `pybls` itself: the exports and the versions.
+  test_live.py         One live smoke test against the BLS API.
+  test_main.py         Tests for `pybls.__main__` (`python -m pybls`).
+  test_parsing.py      Tests for `pybls.parsing`: period codes and footnotes.
+  fixtures/            Recorded or synthetic answers; NOTICE.md gives their
+                       source.
+docs/                  Sphinx site.
+```
+
+<!-- docs-layout-end -->
 
 ## Development
 

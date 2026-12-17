@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`
   workbook under it.
+- Code moved to the standard wrapper layout: `core.py` is split into `client.py` (`BLS`, the limits and caps), `exceptions.py` (`BLSError`), `arguments.py` (series ids and years), `parsing.py` (period codes and frames), `incremental.py` (`update_csv` helpers) and `cli.py` (the Fire CLI). The console script now targets `pybls.cli:cli`, and `pybls.__version__` gives the version. Public imports from `pybls` and the `pybls-client` command are unchanged.
 - Renamed to `pybls-client` (was `pybls-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
 - Published to PyPI as `pybls-client`; wrapkit now comes from PyPI.
 - Python 3.12 is the minimum supported version (3.10 reached end of life in

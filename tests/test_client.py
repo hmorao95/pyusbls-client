@@ -1,161 +1,27 @@
 """
-Tests for :mod:`pybls`, on recorded and synthetic BLS answers.
+Tests for :mod:`pybls.client`, on recorded and synthetic BLS answers.
 
 No test calls the network: a fake session answers from ``tests/fixtures``
-(see its ``NOTICE.md``). The one live smoke test is marked ``live`` and runs
-only with ``pytest -m live``.
+(see its ``NOTICE.md``).
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
-import fire
 import pandas as pd
 import pytest
 import requests
 from wrapkit.http import QuotaExhausted, RateLimitError
 
-import pybls
-from pybls import core
-from pybls.core import BLS, BLSError
+from pybls import BLS, BLSError, arguments, incremental, parsing
+from pybls import client as client_module
+from tests.fakes import KEY, _client, _echo, _FakeSession, _fixture, _ok, _Resp
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-FIXTURES = Path(__file__).parent / "fixtures"
-KEY = "synthetic-test-key-0123456789"
-
-
-def _fixture(name: str) -> dict[str, Any]:
-    """Read a fixture answer."""
-    payload: dict[str, Any] = json.loads((FIXTURES / name).read_text("utf-8"))
-    return payload
-
-
-def _ok(series: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """A successful answer holding ``series``."""
-    return {
-        "status": "REQUEST_SUCCEEDED",
-        "message": [],
-        "Results": {"series": series or []},
-    }
-
-
-def _series(sid: str, *years: int) -> dict[str, Any]:
-    """A monthly series with January and February of each year (value = year)."""
-    data = [
-        {
-            "year": str(year),
-            "period": period,
-            "periodName": period,
-            "value": str(year + n),
-            "footnotes": [{}],
-        }
-        for year in years
-        for n, period in enumerate(("M01", "M02"))
-    ]
-    return {"seriesID": sid, "data": data}
-
-
-class _Resp:
-    """A minimal stand-in for :class:`requests.Response`."""
-
-    def __init__(
-        self,
-        status: int,
-        payload: object,
-        headers: dict[str, str] | None = None,
-    ) -> None:
-        """Store the status, body and headers."""
-        self.status_code = status
-        self.payload = payload
-        self.headers = headers or {}
-        self.text = payload if isinstance(payload, str) else json.dumps(payload)
-
-    def json(self) -> Any:
-        """Decode the body."""
-        if isinstance(self.payload, str):
-            return json.loads(self.payload)
-        return self.payload
-
-
-Reply = _Resp | Exception
-
-
-class _FakeSession:
-    """Answers POSTs from a responder or a queue, GETs from routes; records calls."""
-
-    def __init__(
-        self,
-        responder: Callable[[dict[str, Any]], Reply] | None = None,
-        queue: list[Reply] | None = None,
-        routes: dict[str, Reply] | None = None,
-    ) -> None:
-        """Keep the answers."""
-        self.responder = responder
-        self.queue = list(queue or [])
-        self.routes = routes or {}
-        self.bodies: list[dict[str, Any]] = []
-        self.gets: list[str] = []
-        self.headers: dict[str, str] = {}
-
-    def post(self, url: str, *, json: dict[str, Any], timeout: float) -> _Resp:
-        """Answer a POST to the data endpoint."""
-        assert url == core.DATA_URL
-        self.bodies.append(json)
-        if self.queue:
-            reply = self.queue.pop(0)
-        else:
-            assert self.responder is not None
-            reply = self.responder(json)
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
-
-    def get(self, url: str, **_kwargs: Any) -> _Resp:
-        """Answer a GET from the routes."""
-        self.gets.append(url)
-        reply = self.routes[url]
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
-
-
-def _echo(body: dict[str, Any]) -> _Resp:
-    """Answer every asked series with January and February of every asked year."""
-    years = range(int(body["startyear"]), int(body["endyear"]) + 1)
-    return _Resp(200, _ok([_series(s, *years) for s in body["seriesid"]]))
-
-
-def _client(session: _FakeSession, *, key: str | None = None, **kwargs: Any) -> BLS:
-    """A client on a fake session."""
-    return BLS(api_key=key, session=cast("requests.Session", session), **kwargs)
-
-
-# --------------------------------------------------------------------------- #
-# Package surface
-# --------------------------------------------------------------------------- #
-def test_exports() -> None:
-    """The package re-exports the public names."""
-    assert pybls.BLS is BLS
-    assert pybls.QuotaExhausted is QuotaExhausted
-    assert set(pybls.__all__) == set(core.__all__)
-
-
-def test_version_matches_citation() -> None:
-    """The version in pyproject.toml, CITATION.cff and the README agree."""
-    root = Path(__file__).parents[1]
-    pyproject = (root / "pyproject.toml").read_text("utf-8")
-    citation = (root / "CITATION.cff").read_text("utf-8")
-    readme = (root / "README.md").read_text("utf-8")
-    version = pyproject.split('version = "', 1)[1].split('"', 1)[0]
-    assert f'version: "{version}"' in citation
-    assert f"(v{version})" in readme
+    pass
 
 
 def test_repr_hides_key_and_no_disk_state() -> None:
@@ -185,14 +51,14 @@ def test_new_session_gets_user_agent() -> None:
 # --------------------------------------------------------------------------- #
 def test_rate_limit_constants() -> None:
     """The limits are the FAQ's, with their source."""
-    for limit in (core.RATE_LIMIT, core.RATE_LIMIT_KEYED):
+    for limit in (client_module.RATE_LIMIT, client_module.RATE_LIMIT_KEYED):
         assert limit.interval == pytest.approx(0.2)  # 50 requests per 10 s
         assert "api_faqs.htm" in limit.source
         assert "2026-12-05" in limit.source
-    assert core.RATE_LIMIT.per_day == 25
-    assert core.RATE_LIMIT_KEYED.per_day == 500
-    assert (core.MAX_SERIES, core.MAX_SERIES_KEYED) == (25, 50)
-    assert (core.MAX_YEARS, core.MAX_YEARS_KEYED) == (10, 20)
+    assert client_module.RATE_LIMIT.per_day == 25
+    assert client_module.RATE_LIMIT_KEYED.per_day == 500
+    assert (client_module.MAX_SERIES, client_module.MAX_SERIES_KEYED) == (25, 50)
+    assert (client_module.MAX_YEARS, client_module.MAX_YEARS_KEYED) == (10, 20)
 
 
 def test_keyed_and_keyless_limits() -> None:
@@ -200,8 +66,8 @@ def test_keyed_and_keyless_limits() -> None:
     keyless, keyed = BLS(), BLS(api_key=KEY)
     assert (keyless.max_series, keyless.max_years) == (25, 10)
     assert (keyed.max_series, keyed.max_years) == (50, 20)
-    assert keyless.limit is core.RATE_LIMIT
-    assert keyed.limit is core.RATE_LIMIT_KEYED
+    assert keyless.limit is client_module.RATE_LIMIT
+    assert keyed.limit is client_module.RATE_LIMIT_KEYED
     assert keyless._throttle._ledger is not keyed._throttle._ledger
     assert keyless._throttle._ledger is not None
     assert keyless._throttle._ledger.limit == 25
@@ -274,7 +140,7 @@ def test_get_data_recorded_answer() -> None:
             "endyear": "2026",
         }
     ]
-    assert list(frame.columns) == core._DATA_COLUMNS
+    assert list(frame.columns) == parsing._DATA_COLUMNS
     assert "CES0000000001X" not in set(frame["series_id"])
     cpi = frame[frame["series_id"] == "CUUR0000SA0"]
     assert len(cpi) == 23  # 2025 with its annual average, 2026 to October
@@ -336,7 +202,7 @@ def test_keyed_answer_with_options() -> None:
         "pct_change_6",
         "pct_change_12",
     ]
-    assert list(frame.columns) == [*core._DATA_COLUMNS, *calcs]
+    assert list(frame.columns) == [*parsing._DATA_COLUMNS, *calcs]
     one = frame[frame["series_id"] == "XXSYN0000001"].set_index("period")
     assert one.loc["M13", "frequency"] == "annual_average"
     assert one.loc["M13", "date"] == pd.Timestamp("2025-01-01")
@@ -386,7 +252,7 @@ def test_empty_answer() -> None:
     client = _client(session)
     frame = client.get_data("A1", 2020, 2020)
     assert frame.empty
-    assert list(frame.columns) == core._DATA_COLUMNS
+    assert list(frame.columns) == parsing._DATA_COLUMNS
     tidy = client.get_data("A1", 2020, 2020, tidy=True)
     assert tidy.empty
     assert "footnotes" in tidy.columns
@@ -430,32 +296,15 @@ def test_chunks_keyed() -> None:
 
 def test_default_span(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without start and end the last three years are asked for."""
-    monkeypatch.setattr(core, "_this_year", lambda: 2026)
+    # _span (arguments) and the client both read the current year.
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2026)
+    monkeypatch.setattr(client_module, "_this_year", lambda: 2026)
     session = _FakeSession(_echo)
     _client(session).get_data("A1")
     assert (session.bodies[0]["startyear"], session.bodies[0]["endyear"]) == (
         "2024",
         "2026",
     )
-
-
-def test_this_year() -> None:
-    """The current year is a plausible int."""
-    assert core._this_year() >= 2026
-
-
-@pytest.mark.parametrize(
-    ("value", "year"),
-    [
-        (2020, 2020),
-        ("2020", 2020),
-        ("2020-06", 2020),
-        (pd.Timestamp("2019-05-01"), 2019),
-    ],
-)
-def test_year(value: object, year: int) -> None:
-    """Years are read from ints, text and dates."""
-    assert core._year(value) == year
 
 
 def test_bad_arguments() -> None:
@@ -470,7 +319,7 @@ def test_bad_arguments() -> None:
         client.get_data(" , ")
     with pytest.raises(ValueError, match="Not a BLS series id"):
         client.get_data("CUUR0000SA0,BAD.ID")
-    assert core._series_ids(123) == ["123"]
+    assert arguments._series_ids(123) == ["123"]
     assert session.bodies == []
 
 
@@ -643,9 +492,9 @@ def test_surveys() -> None:
     }
     session = _FakeSession(
         routes={
-            f"{core.BASE_URL}surveys": _Resp(200, _fixture("surveys.json")),
-            f"{core.BASE_URL}surveys/CU": _Resp(200, one),
-            f"{core.BASE_URL}surveys/ZZ": _Resp(200, _ok()),
+            f"{client_module.BASE_URL}surveys": _Resp(200, _fixture("surveys.json")),
+            f"{client_module.BASE_URL}surveys/CU": _Resp(200, one),
+            f"{client_module.BASE_URL}surveys/ZZ": _Resp(200, _ok()),
         }
     )
     client = _client(session)
@@ -666,8 +515,8 @@ def test_surveys_single_dict_and_429() -> None:
     }
     session = _FakeSession(
         routes={
-            f"{core.BASE_URL}surveys/LN": _Resp(200, single),
-            f"{core.BASE_URL}surveys": _Resp(429, "Too Many Requests"),
+            f"{client_module.BASE_URL}surveys/LN": _Resp(200, single),
+            f"{client_module.BASE_URL}surveys": _Resp(429, "Too Many Requests"),
         }
     )
     client = _client(session, max_retries=0)
@@ -702,7 +551,9 @@ def test_update_csv_first_run_then_upsert(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The first run writes all; later runs re-fetch the look-back and upsert."""
-    monkeypatch.setattr(core, "_this_year", lambda: 2024)
+    # _span (arguments) and the client both read the current year.
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    monkeypatch.setattr(client_module, "_this_year", lambda: 2024)
     path = tmp_path / "bls.csv"
     session = _FakeSession(_echo)
     client = _client(session)
@@ -718,7 +569,9 @@ def test_update_csv_first_run_then_upsert(
     assert session.bodies[1]["startyear"] == "2020"  # five years up to 2024
 
     # A new year and a revised value.
-    monkeypatch.setattr(core, "_this_year", lambda: 2025)
+    # _span (arguments) and the client both read the current year.
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2025)
+    monkeypatch.setattr(client_module, "_this_year", lambda: 2025)
 
     def revised(body: dict[str, Any]) -> _Resp:
         answer = _echo(body).json()
@@ -782,7 +635,7 @@ def test_update_csv_foreign_file(tmp_path: Path) -> None:
         _client(_FakeSession(_echo)).update_csv(path, "A1")
     blank = tmp_path / "blank.csv"
     blank.write_text("series_id,date\n", encoding="utf-8")
-    assert core._last_date(blank) is None
+    assert incremental._last_date(blank) is None
 
 
 def test_new_observations(tmp_path: Path) -> None:
@@ -808,121 +661,3 @@ def test_new_observations(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Command line
-# --------------------------------------------------------------------------- #
-@pytest.fixture
-def cli_session(monkeypatch: pytest.MonkeyPatch) -> _FakeSession:
-    """Make the CLI build a client on a fake session."""
-    session = _FakeSession(
-        _echo,
-        routes={f"{core.BASE_URL}surveys": _Resp(200, _fixture("surveys.json"))},
-    )
-    monkeypatch.setattr(core, "BLS", lambda: _client(session))
-    return session
-
-
-def test_cli_commands(cli_session: _FakeSession, tmp_path: Path) -> None:
-    """Each subcommand returns text, or writes a file with --out."""
-    text = fire.Fire(
-        core._Cli, command=["data", "A1,B2", "--start", "2020", "--end", "2020"]
-    )
-    assert "A1" in text
-    assert "B2" in text
-    assert cli_session.bodies[-1]["seriesid"] == ["A1", "B2"]
-    out = tmp_path / "latest.csv"
-    status = fire.Fire(core._Cli, command=["latest", "A1", "--out", str(out)])
-    assert status.startswith("Wrote 1 rows")
-    assert "Consumer Price Index" in fire.Fire(core._Cli, command=["surveys"])
-    target = tmp_path / "up.csv"
-    status = fire.Fire(
-        core._Cli,
-        command=["update_csv", str(target), "A1", "--start", "2019", "--tidy"],
-    )
-    assert status.startswith("Wrote")
-    assert cli_session.bodies[-1]["startyear"] == "2019"
-    again = fire.Fire(
-        core._Cli,
-        command=["update_csv", str(target), "A1", "--start", "2019", "--tidy"],
-    )
-    assert again.startswith("Wrote 0 new/revised rows")
-
-
-def test_cli_catalog_needs_key(cli_session: _FakeSession) -> None:
-    """The catalog command without a key fails with a clear message."""
-    with pytest.raises(ValueError, match="registration key"):
-        fire.Fire(core._Cli, command=["catalog", "A1"])
-
-
-def test_main_error_exits_1(
-    cli_session: _FakeSession,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """An expected error prints a short message and exits with code 1."""
-    monkeypatch.setattr(sys, "argv", ["pybls-client", "data", "A1", "--calculations"])
-    with pytest.raises(SystemExit) as info:
-        core.main()
-    assert info.value.code == 1
-    assert "Error: calculations needs a registration key" in capsys.readouterr().err
-
-
-def test_main_tidy_flag(
-    cli_session: _FakeSession,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """--tidy is a boolean flag, accepted before other arguments."""
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["pybls-client", "data", "A1", "--tidy", "--start", "2020", "--end", "2020"],
-    )
-    core.main()
-    assert "frequency" in capsys.readouterr().out
-
-
-# --------------------------------------------------------------------------- #
-# Live
-# --------------------------------------------------------------------------- #
-@pytest.mark.live
-def test_live_smoke() -> None:
-    """The real API answers one small query (one query of the daily quota)."""
-    frame = BLS().get_data("CUUR0000SA0,LNS14000000", 2024, 2025)
-    assert set(frame["series_id"]) == {"CUUR0000SA0", "LNS14000000"}
-    assert set(frame["frequency"]) <= {"monthly", "annual_average"}
-    # October 2025 was not published (lapse in appropriations): missing.
-    assert frame["value"].dropna().gt(0).all()
-    assert frame["date"].min() == pd.Timestamp("2024-01-01")
-
-
-# --------------------------------------------------------------------------- #
-# Helpers
-# --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    ("period", "date", "frequency"),
-    [
-        ("M01", "2020-01-01", "monthly"),
-        ("M12", "2020-12-01", "monthly"),
-        ("M13", "2020-01-01", "annual_average"),
-        ("Q04", "2020-10-01", "quarterly"),
-        ("Q05", "2020-01-01", "annual_average"),
-        ("S02", "2020-07-01", "semiannual"),
-        ("S03", "2020-01-01", "annual_average"),
-        ("A01", "2020-01-01", "annual"),
-        ("M00", None, None),
-        ("A02", None, None),
-        ("W01", None, None),
-    ],
-)
-def test_period_date(period: str, date: str | None, frequency: str | None) -> None:
-    """Period codes map to the period's first day and frequency."""
-    stamp, freq = core._period_date(2020, period)
-    assert stamp == (None if date is None else pd.Timestamp(date))
-    assert freq == frequency
-
-
-def test_footnotes_odd_shapes(tmp_path: Path) -> None:
-    """Footnotes that are not objects are skipped; a missing CSV has no date."""
-    assert core._footnotes([{}, "x", {"text": "only text"}]) == "only text"
-    assert core._footnotes(None) is None
-    assert core._last_date(tmp_path / "missing.csv") is None

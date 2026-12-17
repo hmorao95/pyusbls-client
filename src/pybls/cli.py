@@ -1,0 +1,259 @@
+"""
+Command-line interface: the ``pybls-client`` console script and ``python -m pybls``.
+
+A small :class:`_Cli` facade over :class:`~pybls.client.BLS` that
+`python-fire <https://github.com/google/python-fire>`_ turns into subcommands.
+:func:`cli` is the console-script entry point: it sets UTF-8 on redirected
+output and runs :func:`main`.
+
+Command line:
+    pybls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi.csv
+    pybls-client latest LNS14000000
+"""
+
+from __future__ import annotations
+
+import io  # Reconfigures redirected output to UTF-8.
+import sys  # The standard streams.
+from pathlib import Path  # Paths of the files written.
+from typing import TYPE_CHECKING, Any
+
+import requests  # HTTP client for the BLS API.
+
+# Shared plumbing of the wrappers (logging, throttle, retries, CLI, frames).
+from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
+from wrapkit.io import write_frame
+from wrapkit.log import configure_logging
+
+from pybls.client import BLS, _log
+
+if TYPE_CHECKING:
+    # polars is an optional extra, imported lazily at runtime (as_polars).
+    import pandas as pd
+
+
+# Marks the handlers the CLI installs, so a second call replaces them.
+_CLI_HANDLER_FLAG = "_pybls_cli_handler"
+
+
+# --------------------------------------------------------------------------- #
+# Command line
+# --------------------------------------------------------------------------- #
+# CLI arguments kept as typed: python-fire would read ``2015`` as a number
+# (fine) but ``A,B`` as a tuple and ``01`` as 1.
+_RAW_TEXT_ARGS = ("series", "start", "end", "survey")
+
+# Bare boolean flags pinned to True by main(), so ``--tidy`` works anywhere.
+_BOOL_FLAGS = ("tidy", "calculations", "annual_average", "catalog")
+
+
+class _Cli:
+    """
+    Command-line facade over :class:`BLS`, exposed through python-fire.
+
+    Each method becomes a subcommand. Tables are returned as text; with
+    ``--out`` the result is written instead (the suffix picks CSV, Excel,
+    Parquet or JSON) and a bare filename goes into ``outputs/``. Several
+    series ids are separated by ``,``. The key is read from ``BLS_API_KEY``,
+    never from a flag (flags end up in shell histories).
+    """
+
+    def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
+        """
+        Set up CLI logging and a default :class:`BLS` client.
+
+        Tests replace ``BLS`` with a client fed by a fake API.
+
+        Args:
+            log_level (str): Console log threshold: ``DEBUG``, ``INFO``,
+                ``WARNING`` (default) or ``ERROR``; logs go to stderr.
+            log_file (str | None): Append a full DEBUG log to this file; a
+                bare filename is written into ``outputs/``.
+        """
+        configure_logging(
+            _log,
+            log_level,
+            resolve_out(log_file) if log_file else None,
+            flag=_CLI_HANDLER_FLAG,
+        )
+        self._bls = BLS()
+
+    @staticmethod
+    def _show(frame: pd.DataFrame, out: str | None) -> str:
+        """
+        Render a frame as text, or write it to ``out``.
+
+        Args:
+            frame (pd.DataFrame): The result.
+            out (str | None): Destination; the suffix picks the format.
+
+        Returns:
+            str: The table, or a status line naming the file written.
+        """
+        if out:
+            written = write_frame(frame, resolve_out(out))
+            return f"Wrote {len(frame):,} rows -> {written}"
+        return frame.to_string(index=False)
+
+    def data(
+        self,
+        series: str,
+        start: str | None = None,
+        end: str | None = None,
+        calculations: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        annual_average: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        out: str | None = None,
+    ) -> str:
+        """
+        Fetch the observations of one or more series.
+
+        Args:
+            series (str): Series ids, separated by ``,``.
+            start (str | None): First year; the last three years by default.
+            end (str | None): Last year; the current year by default.
+            calculations (bool): Add net and percent changes (needs a key).
+            annual_average (bool): Add annual averages (needs a key).
+            tidy (bool): Return the tidy long shape.
+            out (str | None): Write to this file instead.
+
+        Returns:
+            str: The table or a status line.
+        """
+        frame = self._bls.get_data(
+            series,
+            as_text(start),
+            as_text(end),
+            calculations=calculations,
+            annual_average=annual_average,
+            tidy=tidy,
+        )
+        return self._show(frame, out)
+
+    def latest(
+        self,
+        series: str,
+        tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        out: str | None = None,
+    ) -> str:
+        """
+        Show the latest observation of each series.
+
+        Args:
+            series (str): Series ids, separated by ``,``.
+            tidy (bool): Return the tidy long shape.
+            out (str | None): Write to this file instead.
+
+        Returns:
+            str: The table or a status line.
+        """
+        return self._show(self._bls.latest(series, tidy=tidy), out)
+
+    def catalog(self, series: str, out: str | None = None) -> str:
+        """
+        Show the catalog metadata of series (needs a key).
+
+        Args:
+            series (str): Series ids, separated by ``,``.
+            out (str | None): Write to this file instead.
+
+        Returns:
+            str: The table or a status line.
+        """
+        return self._show(self._bls.catalog(series), out)
+
+    def surveys(self, survey: str | None = None, out: str | None = None) -> str:
+        """
+        List the BLS surveys, or describe one.
+
+        Args:
+            survey (str | None): A survey abbreviation; all when omitted.
+            out (str | None): Write to this file instead.
+
+        Returns:
+            str: The table or a status line.
+        """
+        return self._show(self._bls.surveys(survey), out)
+
+    def update_csv(
+        self,
+        path: str,
+        series: str,
+        start: str | None = None,
+        lookback_years: int = 5,
+        calculations: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+    ) -> str:
+        """
+        Incrementally update a CSV and report the row count.
+
+        Args:
+            path (str): CSV to create or update; a bare name goes to ``outputs/``.
+            series (str): Series ids, separated by ``,``.
+            start (str | None): First year on the initial run.
+            lookback_years (int): Years re-fetched on later runs.
+            calculations (bool): Add net and percent changes (needs a key).
+            tidy (bool): Keep the CSV in the tidy long shape.
+
+        Returns:
+            str: A status line with the number of rows added or revised.
+        """
+        path = resolve_out(path)
+        kwargs: dict[str, Any] = {"tidy": tidy, "calculations": calculations}
+        if start and not Path(path).exists():
+            kwargs["start"] = as_text(start)
+        changed = self._bls.update_csv(
+            path, series, lookback_years=lookback_years, **kwargs
+        )
+        return f"Wrote {len(changed):,} new/revised rows -> {path}"
+
+
+# Fire stores parse functions on the methods themselves; registering them here
+# means fire.Fire(_Cli, ...) behaves the same in tests as through main().
+set_parse_fns(_Cli, dict.fromkeys(_RAW_TEXT_ARGS, str))
+
+
+def main() -> None:
+    """
+    Run the Fire-generated command-line interface.
+
+    An expected error (bad series id or year, missing key for a keyed
+    feature, quota used up, BLS error, HTTP failure) prints a concise
+    ``Error: ...`` message on stderr and exits with code 1; the traceback
+    goes to the log.
+    """
+    run(
+        _Cli,
+        name="pybls-client",
+        logger=_log,
+        expected=(ValueError, RuntimeError, requests.RequestException),
+        bool_flags=_BOOL_FLAGS,
+    )
+
+
+def _utf8_pipes() -> None:
+    """
+    Write UTF-8 to stdout and stderr when they are pipes or files.
+
+    On Windows, Python writes to a pipe or a file in the ANSI code page
+    (cp1252), so text outside it piped to another program or redirected to a
+    file arrives garbled. An interactive console is left alone: Python already
+    writes Unicode to it. The original streams are changed, as colorama
+    (imported with colorlog) wraps ``sys.stdout`` on Windows and writes
+    through to them.
+    """
+    for stream in (sys.__stdout__, sys.__stderr__):
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
+
+
+def cli() -> None:
+    """
+    Run the ``pybls-client`` console script (and ``python -m pybls``).
+
+    The console-script wrapper passes the entry point's return value to
+    ``sys.exit``; this returns ``None``, so a successful command exits 0
+    after Fire has printed its output. Piped output is UTF-8.
+    """
+    _utf8_pipes()
+    main()
