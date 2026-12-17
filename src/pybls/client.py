@@ -46,23 +46,15 @@ from __future__ import annotations
 
 import os  # Reads the BLS_API_KEY environment variable.
 import re  # Splits series ids and reads period codes.
-import time  # Sleeps between retries of a POST.
 from pathlib import Path  # Paths of the files written.
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, Literal, overload, override
 
 import pandas as pd  # The tabular data type returned throughout.
-import requests  # HTTP client for the BLS API.
 
-# Shared plumbing of the wrappers (logging, throttle, retries, CLI, frames).
-from wrapkit.http import (
-    RETRY_ERRORS,
-    QuotaExhausted,
-    RateLimit,
-    RetryPolicy,
-    Throttle,
-    get_with_retries,
-    user_agent,
-)
+# Shared plumbing of the wrappers (client base, logging, throttle, retries,
+# CLI, frames).
+from wrapkit.client import BaseClient
+from wrapkit.http import QuotaExhausted, RateLimit, RetryPolicy
 from wrapkit.incremental import read_existing, select_new, upsert
 from wrapkit.io import write_frame
 from wrapkit.log import RedactFilter, package_logger
@@ -85,6 +77,7 @@ if TYPE_CHECKING:
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl
+    import requests
 
 
 # Package name, also the logger name.
@@ -133,13 +126,13 @@ _ENV_KEY = "BLS_API_KEY"
 # Body field (and query parameter) that carries the key.
 _KEY_FIELD = "registrationkey"
 
-_USER_AGENT = user_agent(
-    "pybls-client", "0.1", "https://github.com/hmorao95/pybls-client"
-)
-
 # Statuses retried. A 429 is not: it means the daily quota (or the burst limit)
 # is used up, and no short wait resets a daily quota.
 _RETRY_STATUSES = frozenset({500, 502, 503, 504})
+
+# Retries of 5xx answers and dropped connections; the ``max_retries`` argument
+# sets their number.
+_RETRY_POLICY = RetryPolicy(statuses=_RETRY_STATUSES)
 _HTTP_TOO_MANY = 429
 _HTTP_ERROR = 400
 
@@ -165,7 +158,9 @@ _log = package_logger(_PACKAGE)
 
 # The key travels in the POST body, never in a URL, so the HTTP loggers never
 # see it. The filter is a safety net: it masks a registered key (and any
-# ``registrationkey=<value>``) in every record of the package and HTTP loggers.
+# ``registrationkey=<value>``) in every record of the package and HTTP loggers,
+# and in the messages the module's error helpers build. (BaseClient installs
+# and fills a filter of its own for the same logger and parameter.)
 _REDACT_FILTER = RedactFilter([_KEY_FIELD]).install(_PACKAGE)
 
 
@@ -254,7 +249,7 @@ def _http_error(resp: requests.Response, what: str) -> None:
 # --------------------------------------------------------------------------- #
 # Client
 # --------------------------------------------------------------------------- #
-class BLS:
+class BLS(BaseClient):
     """
     Client for the BLS Public Data API.
 
@@ -264,7 +259,9 @@ class BLS:
     counted over a rolling 24 hours, on disk, and
     :class:`~wrapkit.http.QuotaExhausted` is raised before a query too many is
     sent. Every call goes to the API; the only memo is the catalog metadata
-    of the series seen, kept in memory.
+    of the series seen, kept in memory. The session, User-Agent, timeout,
+    throttle, retries and key masking come from
+    :class:`wrapkit.client.BaseClient`.
 
     Args:
         api_key (str | None): Registration key; ``None`` reads
@@ -277,8 +274,26 @@ class BLS:
         max_retries (int): Retries for 5xx answers and dropped connections
             (a 429 is never retried).
         session (requests.Session | None): Optional pre-built HTTP session,
-            used as passed.
+            used as passed (one with its own User-Agent keeps it).
     """
+
+    distribution = "pybls-client"
+    project_url = "https://github.com/hmorao95/pybls-client"
+    default_base_url = BASE_URL
+    default_timeout = 60.0
+    retry_policy = _RETRY_POLICY
+    logger = _log
+    error_class = BLSError
+    key_env = _ENV_KEY
+    key_params = (_KEY_FIELD,)
+    # A session passed in with its own User-Agent keeps it, as it always has;
+    # the client's User-Agent replaces only the stock ``python-requests`` one.
+    force_user_agent = False
+    # Answers are decoded as requests decides (their charset, else a guess),
+    # as before.
+    response_encoding = None
+    # The limit and the throttle key depend on the key: see _rate_limit and
+    # _throttle_key.
 
     def __init__(
         self,
@@ -300,33 +315,79 @@ class BLS:
             max_retries (int): Retries for 5xx answers and dropped connections.
             session (requests.Session | None): Optional pre-built HTTP session.
         """
-        key = (api_key or os.environ.get(_ENV_KEY) or "").strip()
-        self.api_key = key or None
-        _REDACT_FILTER.register(self.api_key)
-        self.timeout = timeout
-        self._policy = RetryPolicy(max_retries=max_retries, statuses=_RETRY_STATUSES)
-        if session is None:
-            session = requests.Session()
-            session.headers["User-Agent"] = _USER_AGENT
-        self.session = session
-        self.limit = RATE_LIMIT_KEYED if self.keyed else RATE_LIMIT
-        self._throttle = Throttle(
-            requests_per_second,
-            _log,
-            limit=self.limit,
-            key=_HOST_KEYED if self.keyed else _HOST,
+        # BaseClient resolves the key (_resolve_key), registers it for masking,
+        # picks the limit and the throttle key by it (_rate_limit,
+        # _throttle_key) and owns the session and the throttle.
+        super().__init__(
+            api_key=api_key,
+            timeout=timeout,
+            requests_per_second=requests_per_second,
+            max_retries=max_retries,
+            session=session,
         )
+        _REDACT_FILTER.register(self.api_key)
+        self.limit = self._rate_limit()
         # Catalog metadata of the series seen, by series id (in memory only).
         self._catalog: dict[str, dict[str, Any]] = {}
 
-    def __repr__(self) -> str:
+    @override
+    def _resolve_key(self, api_key: str | None) -> str | None:
         """
-        Describe the client, without its key.
+        Return the key: ``api_key``, else ``BLS_API_KEY``, stripped.
+
+        An empty ``api_key`` falls back to the environment too, and a blank
+        key means none.
+
+        Args:
+            api_key (str | None): The ``api_key`` argument.
 
         Returns:
-            str: ``BLS(keyed=..., timeout=...)``.
+            str | None: The key, or ``None`` for none.
         """
-        return f"BLS(keyed={self.keyed!r}, timeout={self.timeout!r})"
+        return (api_key or os.environ.get(_ENV_KEY) or "").strip() or None
+
+    @override
+    def _rate_limit(self) -> RateLimit:
+        """
+        Return the limit for this client: the keyed one with a key.
+
+        Returns:
+            RateLimit: :data:`RATE_LIMIT_KEYED` or :data:`RATE_LIMIT`.
+        """
+        return RATE_LIMIT_KEYED if self.keyed else RATE_LIMIT
+
+    @override
+    def _throttle_key(self) -> str:
+        """
+        Return the key the throttle shares its history (and daily ledger) under.
+
+        BLS counts keyless queries per address and keyed ones per key, so the
+        two have separate quotas. The name says which, never the key itself.
+
+        Returns:
+            str: ``"api.bls.gov-keyed"`` with a key, else ``"api.bls.gov"``.
+        """
+        return _HOST_KEYED if self.keyed else _HOST
+
+    @override
+    def _repr_fields(self) -> dict[str, object]:
+        """
+        Return what ``repr`` shows: ``BLS(keyed=..., timeout=...)``.
+
+        Returns:
+            dict[str, object]: ``keyed`` and ``timeout``, never the key.
+        """
+        return {"keyed": self.keyed, "timeout": self.timeout}
+
+    @property
+    def api_key(self) -> str | None:
+        """
+        The registration key, or ``None`` without one.
+
+        Returns:
+            str | None: The key.
+        """
+        return self._api_key
 
     @property
     def keyed(self) -> bool:
@@ -361,6 +422,47 @@ class BLS:
     # ------------------------------------------------------------------ #
     # HTTP
     # ------------------------------------------------------------------ #
+    @override
+    def _check(self, resp: requests.Response, label: str) -> None:
+        """
+        Raise on an HTTP error status.
+
+        BLS reports a refused query in the body of an HTTP 200 answer; the
+        data methods read that with the module's ``_check``.
+
+        Args:
+            resp (requests.Response): The final answer.
+            label (str): What was asked, for messages.
+
+        Raises:
+            QuotaExhausted: On HTTP 429 (too many requests), which is not
+                retried.
+            BLSError: On any other status of 400 or more.
+        """  # ruff: ignore[docstring-extraneous-exception] - raised by _http_error
+        _http_error(resp, label)
+
+    @override
+    def _decode_json(self, resp: requests.Response, label: str) -> dict[str, Any]:
+        """
+        Decode a JSON answer.
+
+        Args:
+            resp (requests.Response): The answer.
+            label (str): What was asked, for messages.
+
+        Returns:
+            dict[str, Any]: The decoded answer (checked later).
+
+        Raises:
+            BLSError: If the answer is not JSON.
+        """
+        try:
+            payload: dict[str, Any] = resp.json()
+        except ValueError as exc:
+            msg = f"BLS API answered something that is not JSON for {label}: {resp.text.strip()[:120]!r}"
+            raise BLSError(msg) from exc
+        return payload
+
     def _post(self, body: dict[str, Any], what: str) -> dict[str, Any]:
         """
         POST one query to :data:`DATA_URL`, retrying transient failures.
@@ -377,50 +479,14 @@ class BLS:
 
         Returns:
             dict[str, Any]: The decoded answer.
-
-        Raises:
-            requests.RequestException: The last transport error, once retries
-                are used up, or at once when retrying cannot help.
         """
         payload = dict(body)
         if self.api_key:
             payload[_KEY_FIELD] = self.api_key
-        policy = self._policy
-        attempt = 1
-        while True:
-            self._throttle.wait()
-            try:
-                resp = self.session.post(DATA_URL, json=payload, timeout=self.timeout)
-            except requests.RequestException as exc:
-                retryable = isinstance(exc, RETRY_ERRORS) and not isinstance(
-                    exc, requests.exceptions.SSLError
-                )
-                if attempt > policy.max_retries or not retryable:
-                    raise
-                reason = type(exc).__name__
-                wait = policy.wait(attempt)
-            else:
-                header = resp.headers.get("Retry-After")
-                if (
-                    resp.status_code not in policy.statuses
-                    or attempt > policy.max_retries
-                    or policy.gives_up(resp.status_code, header)
-                ):
-                    _log.debug("HTTP %s for %s", resp.status_code, what)
-                    _http_error(resp, what)
-                    return self._json(resp, what)
-                reason = f"HTTP {resp.status_code}"
-                wait = policy.wait(attempt, resp.status_code, header)
-            attempt += 1
-            _log.warning(
-                "Retrying POST %s in %.1fs (attempt %d/%d): %s",
-                what,
-                wait,
-                attempt,
-                policy.max_retries + 1,
-                reason,
-            )
-            time.sleep(wait)
+        # BaseClient's _send waits on the throttle, retries and runs _check;
+        # the request line it logs leaves the body (and so the key) out.
+        resp = self._send("POST", DATA_URL, json=payload, label=what)
+        return self._decode_json(resp, what)
 
     def _get(self, path: str, what: str) -> dict[str, Any]:
         """
@@ -433,39 +499,8 @@ class BLS:
         Returns:
             dict[str, Any]: The decoded, checked answer.
         """
-        resp = get_with_retries(
-            self.session,
-            f"{BASE_URL}{path}",
-            policy=self._policy,
-            throttle=self._throttle,
-            logger=_log,
-            label=what,
-            timeout=self.timeout,
-        )
-        _http_error(resp, what)
-        return _check(self._json(resp, what), what)
-
-    @staticmethod
-    def _json(resp: requests.Response, what: str) -> dict[str, Any]:
-        """
-        Decode a JSON answer.
-
-        Args:
-            resp (requests.Response): The answer.
-            what (str): What was asked, for messages.
-
-        Returns:
-            dict[str, Any]: The decoded answer (checked later).
-
-        Raises:
-            BLSError: If the answer is not JSON.
-        """
-        try:
-            payload: dict[str, Any] = resp.json()
-        except ValueError as exc:
-            msg = f"BLS API answered something that is not JSON for {what}: {resp.text.strip()[:120]!r}"
-            raise BLSError(msg) from exc
-        return payload
+        resp = self._send("GET", path, label=what)
+        return _check(self._decode_json(resp, what), what)
 
     def _need_key(self, feature: str) -> None:
         """

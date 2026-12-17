@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- `BLS` is built on wrapkit's `BaseClient` (`wrapkit.client`), which now
+  provides the session, the User-Agent, the timeout, the throttle (still the
+  keyed or keyless limit and daily ledger), the retries and the key's
+  masking; this needs wrapkit 0.7 (`wrapkit>=0.7,<0.8`). Data queries are
+  POSTs through wrapkit's retry loop instead of one of their own. The
+  constructor, methods, return values, errors and their messages, the key's
+  handling (read from `BLS_API_KEY`, sent only in the POST body), `repr`,
+  the limits and the CLI are unchanged. Small differences:
+  - the User-Agent names the installed version (`pybls-client/0.1.0`; it
+    said `0.1`), and it is added to each request instead of being stored in
+    the headers of the session the client creates;
+  - a session passed in keeps its own User-Agent, as before, but one that
+    carries only the stock `python-requests` User-Agent now sends the
+    client's;
+  - an SSL error other than a failed certificate check (a handshake cut
+    short) is now retried like a dropped connection; a failed certificate
+    check still fails at once;
+  - each request is logged at DEBUG before it is sent (`POST 1 series
+    2020-2020`, without the body or the key), each answer at DEBUG with its
+    time (`HTTP 200 for ... in 0.31s`), and a `Retry-After` too long to wait
+    out is logged as a warning, as GET requests already were;
+  - a transport error is re-raised as the same `requests` exception type,
+    without the original chained to it;
+  - `api_key` and `session` are read-only properties (they were plain
+    attributes), and the client gains `user_agent`, `base_url` and `retries`
+    attributes, a `close()` method and `with` support (closing a session it
+    created, never one passed in).
 - Require wrapkit 0.7 (`wrapkit>=0.7,<0.8`).
 - Require wrapkit 0.6 (`wrapkit>=0.6,<0.7`), whose `write_frame`
   refuses Excel output to a `.xls` name instead of writing an `.xlsx`

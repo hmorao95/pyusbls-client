@@ -37,9 +37,11 @@ Layout:
   `.github/workflows/docs.yml`, not deployed.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
-a PyPI dependency (`wrapkit>=0.7,<0.8`): the package logger, key redaction, CLI
-logging and `run()`, `RateLimit` / `Throttle` / `RetryPolicy` /
-`get_with_retries`, the tidy and polars helpers, the incremental-update
+a PyPI dependency (`wrapkit>=0.7,<0.8`): the client base class
+(`wrapkit.client.BaseClient`: the session, `close` and `with`, the
+User-Agent, the timeout, the throttle, the retries and the key's masking), the
+package logger, key redaction, CLI logging and `run()`, `RateLimit` /
+`RetryPolicy`, the tidy and polars helpers, the incremental-update
 helpers and `write_frame`. Fix shared bugs there, release it to PyPI, then bump
 the requirement here.
 
@@ -54,9 +56,16 @@ the requirement here.
   key `api.bls.gov` (no key) or `api.bls.gov-keyed` (key). The two keys keep
   the two daily ledgers apart: BLS counts keyless queries per address and
   keyed ones per key, and one shared ledger would apply the keyless 25.
-- Data queries are POSTs, which wrapkit's `get_with_retries` does not do:
-  `BLS._post` has its own retry loop on the same `RetryPolicy`. Only 5xx
-  answers and dropped connections are retried. A 429 is never retried (no
+- `BLS` declares its settings as `BaseClient` class attributes
+  (`force_user_agent = False`, so a caller's session keeps its own
+  User-Agent) and overrides documented hooks: `_resolve_key` (an empty
+  `api_key` still reads `BLS_API_KEY`), `_rate_limit` and `_throttle_key`
+  (the keyed or keyless limit and ledger), `_check` (`_http_error`),
+  `_decode_json` (the not-JSON `BLSError`) and `_repr_fields`
+  (`BLS(keyed=..., timeout=...)`). Data queries are POSTs sent with
+  `_send("POST", ...)`, so they share wrapkit's retry loop with the GETs. Only
+  5xx answers and dropped connections are retried (a failed certificate check
+  is not). A 429 is never retried (no
   short wait resets a daily quota) and raises `QuotaExhausted`.
 - BLS refuses queries with HTTP 200: `status` is `REQUEST_NOT_PROCESSED` or
   `REQUEST_FAILED` and `message` says why. The daily-threshold message raises
@@ -118,7 +127,9 @@ scoped ignore with a comment explaining why.
   `BLSError` (a `RuntimeError`); a used-up quota is wrapkit's
   `QuotaExhausted`.
 - **HTTP**: data queries go through `BLS._post`, other calls through
-  `BLS._get`; both check the answer with `_check`. Tests stub the session.
+  `BLS._get`; both send with `BaseClient._send`, whose `_check` hook raises
+  for an HTTP error, and the module's `_check` reads BLS's refusals in the
+  body. Tests stub the session.
 - **Secrets**: the key travels in the POST body only, is registered with the
   redaction filter, and is never logged, shown in `repr` or written to a file.
 - **No cache**: the client stores no answers on disk. Do not add a cache;

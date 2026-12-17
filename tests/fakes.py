@@ -91,11 +91,24 @@ class _FakeSession:
         self.bodies: list[dict[str, Any]] = []
         self.gets: list[str] = []
         self.headers: dict[str, str] = {}
+        # The headers each POST was sent with.
+        self.sent_headers: list[dict[str, str]] = []
 
-    def post(self, url: str, *, json: dict[str, Any], timeout: float) -> _Resp:
-        """Answer a POST to the data endpoint."""
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        json: dict[str, Any],
+        timeout: float,
+        headers: dict[str, str] | None = None,
+    ) -> _Resp:
+        """Answer a POST to the data endpoint (BaseClient sends it this way)."""
+        assert method == "POST"
         assert url == client_module.DATA_URL
+        assert timeout > 0
         self.bodies.append(json)
+        self.sent_headers.append(dict(headers or {}))
         if self.queue:
             reply = self.queue.pop(0)
         else:

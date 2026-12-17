@@ -8,6 +8,7 @@ No test calls the network: a fake session answers from ``tests/fixtures``
 from __future__ import annotations
 
 import logging
+import ssl
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -15,6 +16,7 @@ import pandas as pd
 import pytest
 import requests
 from wrapkit.http import QuotaExhausted, RateLimitError
+from wrapkit.testing import FakeSession as WrapkitSession
 
 from pybls import BLS, BLSError, arguments, incremental, parsing
 from pybls import client as client_module
@@ -41,9 +43,52 @@ def test_key_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert BLS().api_key is None
 
 
-def test_new_session_gets_user_agent() -> None:
-    """A session the client makes names the package."""
-    assert "pybls-client" in str(BLS().session.headers["User-Agent"])
+def test_empty_key_falls_back_to_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty ``api_key`` reads BLS_API_KEY too (the ``_resolve_key`` hook)."""
+    monkeypatch.setenv("BLS_API_KEY", KEY)
+    assert BLS(api_key="").api_key == KEY
+    assert BLS(api_key=f" {KEY}2 ").api_key == f"{KEY}2"
+
+
+def test_new_session_gets_user_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A session the client makes sends a User-Agent naming the package."""
+    client = BLS()
+    sent: list[dict[str, Any]] = []
+
+    def request(method: str, url: str, **kwargs: Any) -> _Resp:
+        sent.append({"method": method, "url": url, **kwargs})
+        return _echo(kwargs["json"])
+
+    monkeypatch.setattr(client.session, "request", request)
+    client.get_data("A1", 2020, 2020)
+    agent = sent[0]["headers"]["User-Agent"]
+    assert "pybls-client/" in agent
+    assert agent.endswith("+https://github.com/hmorao95/pybls-client)")
+    assert sent[0]["timeout"] == pytest.approx(60.0)
+
+
+def test_callers_session_keeps_its_user_agent() -> None:
+    """A session with its own User-Agent keeps it (force_user_agent is off)."""
+    session = _FakeSession(_echo)
+    session.headers["User-Agent"] = "custom/1.0"
+    _client(session).get_data("A1", 2020, 2020)
+    assert "User-Agent" not in session.sent_headers[0]
+    stock = _FakeSession(_echo)
+    stock.headers["User-Agent"] = "python-requests/2.32.0"
+    _client(stock).get_data("A1", 2020, 2020)
+    assert "pybls-client/" in stock.sent_headers[0]["User-Agent"]
+
+
+def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``with`` closes the client's own session, never one passed in."""
+    session = WrapkitSession()
+    with BLS(session=session):
+        pass
+    assert not session.closed
+    closed: list[bool] = []
+    with BLS() as client:
+        monkeypatch.setattr(client.session, "close", lambda: closed.append(True))
+    assert closed == [True]
 
 
 # --------------------------------------------------------------------------- #
@@ -413,10 +458,15 @@ def test_transport_errors() -> None:
     session = _FakeSession(_echo, queue=[requests.ConnectionError("reset")])
     assert len(_client(session).get_data("A1", 2020, 2020)) == 2
     assert len(session.bodies) == 2
-    ssl = _FakeSession(_echo, queue=[requests.exceptions.SSLError("cert")])
+    failed = ssl.SSLCertVerificationError(1, "certificate verify failed")
+    cert = _FakeSession(_echo, queue=[requests.exceptions.SSLError(failed)])
     with pytest.raises(requests.exceptions.SSLError):
-        _client(ssl).get_data("A1", 2020, 2020)
-    assert len(ssl.bodies) == 1
+        _client(cert).get_data("A1", 2020, 2020)
+    assert len(cert.bodies) == 1
+    # Another SSL error (a handshake cut short) may be transient: retried.
+    handshake = _FakeSession(_echo, queue=[requests.exceptions.SSLError("eof")])
+    assert len(_client(handshake).get_data("A1", 2020, 2020)) == 2
+    assert len(handshake.bodies) == 2
     always = _FakeSession(lambda _b: requests.Timeout("slow"))
     with pytest.raises(requests.Timeout):
         _client(always, max_retries=1).get_data("A1", 2020, 2020)

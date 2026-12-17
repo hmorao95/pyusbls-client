@@ -42,7 +42,6 @@ def sleeps(
     ledgers: Path = tmp_path_factory.mktemp("ledgers")
     monkeypatch.setattr(wrapkit.http, "_SHARED", {})
     monkeypatch.setattr("wrapkit.http.time.sleep", recorded.append)
-    monkeypatch.setattr("pybls.client.time.sleep", recorded.append)
     monkeypatch.setattr(
         wrapkit.http, "_ledger_path", lambda key, _dir: ledgers / f"{key}.json"
     )
