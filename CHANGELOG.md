@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Require wrapkit 0.8 (`wrapkit>=0.8,<0.9`).
 - `BLS` is built on wrapkit's `BaseClient` (`wrapkit.client`), which now
   provides the session, the User-Agent, the timeout, the throttle (still the
   keyed or keyless limit and daily ledger), the retries and the key's
