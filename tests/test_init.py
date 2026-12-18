@@ -1,14 +1,14 @@
-"""Tests for :mod:`pybls` itself: the exports and the versions."""
+"""This module tests :mod:`pybls` itself: the exports and the versions."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pathlib import Path
-from typing import TYPE_CHECKING
+from pathlib import Path  # For the repository files
+from typing import TYPE_CHECKING  # For the type-checking-only import block
 
-from wrapkit.http import QuotaExhausted
+from wrapkit.http import QuotaExhausted  # For wrapkit's quota error
 
-import pybls
-from pybls import BLS
+import pybls  # For the version and the public names
+from pybls import BLS  # For the exported client
 
 if TYPE_CHECKING:
     pass
@@ -17,13 +17,13 @@ if TYPE_CHECKING:
 # Package surface
 # --------------------------------------------------------------------------- #
 def test_exports() -> None:
-    """The package re-exports the public names."""
+    """This function checks that the package re-exports the public names."""
     assert pybls.BLS is BLS
     assert pybls.QuotaExhausted is QuotaExhausted
 
 
 def test_version_matches_citation() -> None:
-    """The version in pyproject.toml, CITATION.cff and the README agree."""
+    """This function checks that the version in pyproject.toml, CITATION.cff and the README agree."""
     root = Path(__file__).parents[1]
     pyproject = (root / "pyproject.toml").read_text("utf-8")
     citation = (root / "CITATION.cff").read_text("utf-8")
@@ -34,14 +34,14 @@ def test_version_matches_citation() -> None:
 
 
 def test_package_version() -> None:
-    """``pybls.__version__`` is the version in pyproject.toml."""
+    """This function checks that ``pybls.__version__`` is the version in pyproject.toml."""
     root = Path(__file__).resolve().parents[1]
     pyproject = (root / "pyproject.toml").read_text("utf-8")
     assert pybls.__version__ == pyproject.split('version = "', 1)[1].split('"', 1)[0]
 
 
 def test_public_names() -> None:
-    """Every exported name is importable from the package."""
+    """This function checks that every exported name is importable from the package."""
     assert sorted(pybls.__all__) == [
         "BASE_URL",
         "BLS",

@@ -1,5 +1,5 @@
 """
-Command-line interface: the ``pybls-client`` console script and ``python -m pybls``.
+This module provides the command-line interface: the ``pybls-client`` console script and ``python -m pybls``.
 
 A small :class:`_Cli` facade over :class:`~pybls.client.BLS` that
 `python-fire <https://github.com/google/python-fire>`_ turns into subcommands.
@@ -11,25 +11,30 @@ Command line:
     pybls-client latest LNS14000000
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import io  # Reconfigures redirected output to UTF-8.
-import sys  # The standard streams.
-from pathlib import Path  # Paths of the files written.
-from typing import TYPE_CHECKING, Any
+import io  # For rewrapping redirected output as UTF-8
+import sys  # For the standard streams
+from pathlib import Path  # For the update_csv output path
+from typing import TYPE_CHECKING, Any  # For type hints
 
-import requests  # HTTP client for the BLS API.
+import requests  # For catching request errors to report them cleanly
 
 # Shared plumbing of the wrappers (logging, throttle, retries, CLI, frames).
-from wrapkit.cli import as_text, resolve_out, run, set_parse_fns
-from wrapkit.io import write_frame
-from wrapkit.log import configure_logging
+from wrapkit.cli import (
+    as_text,  # For the parser that keeps arguments as text
+    resolve_out,  # For routing bare output filenames into outputs/
+    run,  # For running Fire with clean error reporting
+    set_parse_fns,  # For attaching the parsers to the commands
+)
+from wrapkit.io import write_frame  # For writing a result to a file
+from wrapkit.log import configure_logging  # For the CLI's console and log-file handlers
 
-from pybls.client import BLS, _log
+from pybls.client import BLS, _log  # For the default client and its logger
 
 if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    import pandas as pd
+    import pandas as pd  # For the DataFrame type
 
 
 # Marks the handlers the CLI installs, so a second call replaces them.
@@ -49,7 +54,7 @@ _BOOL_FLAGS = ("tidy", "calculations", "annual_average", "catalog")
 
 class _Cli:
     """
-    Command-line facade over :class:`BLS`, exposed through python-fire.
+    This class is the command-line facade over :class:`BLS`, exposed through python-fire.
 
     Each method becomes a subcommand. Tables are returned as text; with
     ``--out`` the result is written instead (the suffix picks CSV, Excel,
@@ -60,7 +65,7 @@ class _Cli:
 
     def __init__(self, log_level: str = "WARNING", log_file: str | None = None) -> None:
         """
-        Set up CLI logging and a default :class:`BLS` client.
+        This method sets up CLI logging and a default :class:`BLS` client.
 
         Tests replace ``BLS`` with a client fed by a fake API.
 
@@ -81,7 +86,7 @@ class _Cli:
     @staticmethod
     def _show(frame: pd.DataFrame, out: str | None) -> str:
         """
-        Render a frame as text, or write it to ``out``.
+        This method renders a frame as text, or writes it to ``out``.
 
         Args:
             frame (pd.DataFrame): The result.
@@ -106,7 +111,7 @@ class _Cli:
         out: str | None = None,
     ) -> str:
         """
-        Fetch the observations of one or more series.
+        This method fetches the observations of one or more series.
 
         Args:
             series (str): Series ids, separated by ``,``.
@@ -137,7 +142,7 @@ class _Cli:
         out: str | None = None,
     ) -> str:
         """
-        Show the latest observation of each series.
+        This method shows the latest observation of each series.
 
         Args:
             series (str): Series ids, separated by ``,``.
@@ -151,7 +156,7 @@ class _Cli:
 
     def catalog(self, series: str, out: str | None = None) -> str:
         """
-        Show the catalog metadata of series (needs a key).
+        This method shows the catalog metadata of series (needs a key).
 
         Args:
             series (str): Series ids, separated by ``,``.
@@ -164,7 +169,7 @@ class _Cli:
 
     def surveys(self, survey: str | None = None, out: str | None = None) -> str:
         """
-        List the BLS surveys, or describe one.
+        This method lists the BLS surveys, or describes one.
 
         Args:
             survey (str | None): A survey abbreviation; all when omitted.
@@ -185,7 +190,7 @@ class _Cli:
         tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
     ) -> str:
         """
-        Incrementally update a CSV and report the row count.
+        This method incrementally updates a CSV and reports the row count.
 
         Args:
             path (str): CSV to create or update; a bare name goes to ``outputs/``.
@@ -215,7 +220,7 @@ set_parse_fns(_Cli, dict.fromkeys(_RAW_TEXT_ARGS, str))
 
 def main() -> None:
     """
-    Run the Fire-generated command-line interface.
+    This function runs the Fire-generated command-line interface.
 
     An expected error (bad series id or year, missing key for a keyed
     feature, quota used up, BLS error, HTTP failure) prints a concise
@@ -233,7 +238,7 @@ def main() -> None:
 
 def _utf8_pipes() -> None:
     """
-    Write UTF-8 to stdout and stderr when they are pipes or files.
+    This function writes UTF-8 to stdout and stderr when they are pipes or files.
 
     On Windows, Python writes to a pipe or a file in the ANSI code page
     (cp1252), so text outside it piped to another program or redirected to a
@@ -249,7 +254,7 @@ def _utf8_pipes() -> None:
 
 def cli() -> None:
     """
-    Run the ``pybls-client`` console script (and ``python -m pybls``).
+    This function runs the ``pybls-client`` console script (and ``python -m pybls``).
 
     The console-script wrapper passes the entry point's return value to
     ``sys.exit``; this returns ``None``, so a successful command exits 0

@@ -1,22 +1,22 @@
-"""Reading BLS answers: period codes, footnotes, observations and the frames (no HTTP)."""
+"""This module reads BLS answers: period codes, footnotes, observations and the frames (no HTTP)."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import re  # Splits series ids and reads period codes.
-from typing import TYPE_CHECKING, Any
+import re  # For reading period codes
+from typing import TYPE_CHECKING, Any  # For type hints
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For building the DataFrames
 
 # Shared plumbing of the wrappers (logging, throttle, retries, CLI, frames).
-from wrapkit.frames import as_polars as _to_polars
-from wrapkit.frames import tidy_frame
+from wrapkit.frames import as_polars as _to_polars  # For the polars conversion
+from wrapkit.frames import tidy_frame  # For the shared tidy shape
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    from collections.abc import Mapping
+    from collections.abc import Mapping  # For the series mapping type
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    import polars as pl
+    import polars as pl  # For the polars return type
 
 
 # A BLS period code: a letter and two digits.
@@ -55,7 +55,7 @@ _CALCULATIONS = {"net_changes": "net_change", "pct_changes": "pct_change"}
 # --------------------------------------------------------------------------- #
 def _period_date(year: int, period: str) -> tuple[pd.Timestamp | None, str | None]:
     """
-    Turn a BLS year and period code into the period's first day and frequency.
+    This function turns a BLS year and period code into the period's first day and frequency.
 
     ``M01``-``M12`` are months, ``Q01``-``Q04`` quarters, ``S01``-``S02``
     halves and ``A01`` the year. ``M13``, ``Q05`` and ``S03`` are annual
@@ -87,7 +87,7 @@ def _period_date(year: int, period: str) -> tuple[pd.Timestamp | None, str | Non
 
 def _footnotes(notes: object) -> str | None:
     """
-    Join an observation's footnotes as ``code: text`` pairs.
+    This function joins an observation's footnotes as ``code: text`` pairs.
 
     Args:
         notes (object): The ``footnotes`` list of an observation (BLS sends
@@ -109,7 +109,7 @@ def _footnotes(notes: object) -> str | None:
 
 def _observation_rows(series: Mapping[str, Any]) -> list[dict[str, Any]]:
     """
-    Turn one series of an answer into rows.
+    This function turns one series of an answer into rows.
 
     Args:
         series (Mapping[str, Any]): An item of ``Results.series``.
@@ -146,7 +146,7 @@ def _observation_rows(series: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _calculation_order(column: str) -> tuple[int, int]:
     """
-    Sort key of a calculation column: net before percent, then by months.
+    This function returns the sort key of a calculation column: net before percent, then by months.
 
     Args:
         column (str): Such as ``pct_change_12``.
@@ -161,7 +161,7 @@ def _calculation_order(column: str) -> tuple[int, int]:
 
 def _data_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
     """
-    Build the typed, sorted data frame from observation rows.
+    This function builds the typed, sorted data frame from observation rows.
 
     Values are numbers (BLS writes ``-`` for a value it does not publish,
     which becomes NaN), years are ``Int64``, and text columns are ``string``.
@@ -192,7 +192,7 @@ def _data_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
 
 def _to_tidy(frame: pd.DataFrame) -> pd.DataFrame:
     """
-    Put a data frame into the tidy shape shared with the sibling wrappers.
+    This function puts a data frame into the tidy shape shared with the sibling wrappers.
 
     Args:
         frame (pd.DataFrame): From :func:`_data_frame`.
@@ -217,7 +217,7 @@ def _finish(
     frame: pd.DataFrame, *, tidy: bool, as_polars: bool
 ) -> pd.DataFrame | pl.DataFrame:
     """
-    Drop the private columns and apply the output options.
+    This function drops the private columns and applies the output options.
 
     Args:
         frame (pd.DataFrame): From :func:`_data_frame`.

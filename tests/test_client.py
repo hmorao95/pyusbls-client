@@ -1,33 +1,47 @@
 """
-Tests for :mod:`pybls.client`, on recorded and synthetic BLS answers.
+This module tests :mod:`pybls.client`, on recorded and synthetic BLS answers.
 
 No test calls the network: a fake session answers from ``tests/fixtures``
 (see its ``NOTICE.md``).
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import logging
-import ssl
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+import logging  # For log levels and the HTTP loggers
+import ssl  # For a certificate failure
+from pathlib import Path  # For the temporary output paths
+from typing import TYPE_CHECKING, Any  # For type hints
 
-import pandas as pd
-import pytest
-import requests
-from wrapkit.http import QuotaExhausted, RateLimitError
-from wrapkit.testing import FakeSession as WrapkitSession
+import pandas as pd  # For reading back DataFrames and NaN checks
+import pytest  # For fixtures, markers and raises
+import requests  # For transport errors
+from wrapkit.http import QuotaExhausted, RateLimitError  # For the quota and rate errors
+from wrapkit.testing import FakeSession as WrapkitSession  # For a caller's session
 
-from pybls import BLS, BLSError, arguments, incremental, parsing
-from pybls import client as client_module
-from tests.fakes import KEY, _client, _echo, _FakeSession, _fixture, _ok, _Resp
+from pybls import (
+    BLS,  # For the client
+    BLSError,  # For the API error
+    arguments,  # For the argument helpers
+    incremental,  # For the incremental helpers
+    parsing,  # For the parsing helpers
+)
+from pybls import client as client_module  # For the module's constants and helpers
+from tests.fakes import (
+    KEY,  # For the fake key
+    _client,  # For a client on a fake session
+    _echo,  # For an answer that echoes the request
+    _FakeSession,  # For the fake session
+    _fixture,  # For loading the fixtures
+    _ok,  # For a successful answer
+    _Resp,  # For canned responses
+)
 
 if TYPE_CHECKING:
     pass
 
 
 def test_repr_hides_key_and_no_disk_state() -> None:
-    """The repr says whether there is a key, never the key; no cache."""
+    """This function checks that the repr says whether there is a key, never the key; no cache."""
     client = BLS(api_key=KEY)
     assert repr(client) == "BLS(keyed=True, timeout=60.0)"
     assert KEY not in repr(client)
@@ -36,7 +50,7 @@ def test_repr_hides_key_and_no_disk_state() -> None:
 
 
 def test_key_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """BLS_API_KEY is read when no key is passed; blanks mean no key."""
+    """This function checks that BLS_API_KEY is read when no key is passed; blanks mean no key."""
     monkeypatch.setenv("BLS_API_KEY", f"  {KEY} ")
     assert BLS().api_key == KEY
     monkeypatch.setenv("BLS_API_KEY", "  ")
@@ -44,14 +58,14 @@ def test_key_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_empty_key_falls_back_to_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An empty ``api_key`` reads BLS_API_KEY too (the ``_resolve_key`` hook)."""
+    """This function checks that an empty ``api_key`` reads BLS_API_KEY too (the ``_resolve_key`` hook)."""
     monkeypatch.setenv("BLS_API_KEY", KEY)
     assert BLS(api_key="").api_key == KEY
     assert BLS(api_key=f" {KEY}2 ").api_key == f"{KEY}2"
 
 
 def test_new_session_gets_user_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A session the client makes sends a User-Agent naming the package."""
+    """This function checks that a session the client makes sends a User-Agent naming the package."""
     client = BLS()
     sent: list[dict[str, Any]] = []
 
@@ -68,7 +82,7 @@ def test_new_session_gets_user_agent(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_callers_session_keeps_its_user_agent() -> None:
-    """A session with its own User-Agent keeps it (force_user_agent is off)."""
+    """This function checks that a session with its own User-Agent keeps it (force_user_agent is off)."""
     session = _FakeSession(_echo)
     session.headers["User-Agent"] = "custom/1.0"
     _client(session).get_data("A1", 2020, 2020)
@@ -80,7 +94,7 @@ def test_callers_session_keeps_its_user_agent() -> None:
 
 
 def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``with`` closes the client's own session, never one passed in."""
+    """This function checks that ``with`` closes the client's own session, never one passed in."""
     session = WrapkitSession()
     with BLS(session=session):
         pass
@@ -95,7 +109,7 @@ def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:
 # Limits
 # --------------------------------------------------------------------------- #
 def test_rate_limit_constants() -> None:
-    """The limits are the FAQ's, with their source."""
+    """This function checks that the limits are the FAQ's, with their source."""
     for limit in (client_module.RATE_LIMIT, client_module.RATE_LIMIT_KEYED):
         assert limit.interval == pytest.approx(0.2)  # 50 requests per 10 s
         assert "api_faqs.htm" in limit.source
@@ -107,7 +121,7 @@ def test_rate_limit_constants() -> None:
 
 
 def test_keyed_and_keyless_limits() -> None:
-    """A key switches the caps and the quota; the two quotas are kept apart."""
+    """This function checks that a key switches the caps and the quota; the two quotas are kept apart."""
     keyless, keyed = BLS(), BLS(api_key=KEY)
     assert (keyless.max_series, keyless.max_years) == (25, 10)
     assert (keyed.max_series, keyed.max_years) == (50, 20)
@@ -123,19 +137,19 @@ def test_keyed_and_keyless_limits() -> None:
 
 @pytest.mark.parametrize("rate", [None, 0, 5.0])
 def test_default_rate_is_the_limit(rate: float | None) -> None:
-    """None, 0 and 5 all mean the limit's rate."""
+    """This function checks that None, 0 and 5 all mean the limit's rate."""
     assert BLS(requests_per_second=rate)._throttle.interval == pytest.approx(0.2)
 
 
 def test_faster_rate_raises_and_slower_allowed() -> None:
-    """A faster rate is refused; a slower one is kept."""
+    """This function checks that a faster rate is refused; a slower one is kept."""
     with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
         BLS(requests_per_second=10.0)
     assert BLS(requests_per_second=1.0)._throttle.interval == pytest.approx(1.0)
 
 
 def test_every_request_waits(sleeps: list[float]) -> None:
-    """Each query after the first waits for its turn."""
+    """This function checks that each query after the first waits for its turn."""
     session = _FakeSession(_echo)
     client = _client(session)
     client.get_data("A1", 2020, 2020)
@@ -146,7 +160,7 @@ def test_every_request_waits(sleeps: list[float]) -> None:
 
 
 def test_quota_counted_before_sending() -> None:
-    """The 26th keyless query in 24 hours is refused before it is sent."""
+    """This function checks that the 26th keyless query in 24 hours is refused before it is sent."""
     session = _FakeSession(_echo)
     client = _client(session)
     for _ in range(25):
@@ -164,7 +178,7 @@ def test_quota_counted_before_sending() -> None:
 # Fetching
 # --------------------------------------------------------------------------- #
 def test_get_data_recorded_answer() -> None:
-    """A recorded keyless answer parses into the documented columns."""
+    """This function checks that a recorded keyless answer parses into the documented columns."""
     session = _FakeSession(queue=[_Resp(200, _fixture("data_keyless.json"))])
     client = _client(session)
     frame = client.get_data(
@@ -215,7 +229,7 @@ def test_get_data_recorded_answer() -> None:
 
 
 def test_messages_are_logged(caplog: pytest.LogCaptureFixture) -> None:
-    """BLS's messages (an unknown series, disabled options) become warnings."""
+    """This function checks that BLS's messages (an unknown series, disabled options) become warnings."""
     session = _FakeSession(queue=[_Resp(200, _fixture("data_keyless.json"))])
     with caplog.at_level(logging.WARNING, logger="pybls"):
         _client(session).get_data("CUUR0000SA0", 2025, 2026)
@@ -223,7 +237,7 @@ def test_messages_are_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_keyed_answer_with_options() -> None:
-    """Annual averages, calculations, catalog and odd periods parse."""
+    """This function checks that annual averages, calculations, catalog and odd periods parse."""
     session = _FakeSession(queue=[_Resp(200, _fixture("data_keyed.json"))])
     client = _client(session, key=KEY)
     frame = client.get_data(
@@ -268,7 +282,7 @@ def test_keyed_answer_with_options() -> None:
 
 
 def test_tidy_shape() -> None:
-    """The tidy shape is the shared one, plus the footnotes."""
+    """This function checks that the tidy shape is the shared one, plus the footnotes."""
     session = _FakeSession(queue=[_Resp(200, _fixture("data_keyed.json"))])
     tidy = _client(session, key=KEY).get_data(
         "XXSYN0000001,XXSYN0000002", 2024, 2025, annual_average=True, tidy=True
@@ -292,7 +306,7 @@ def test_tidy_shape() -> None:
 
 
 def test_empty_answer() -> None:
-    """No data gives an empty frame in either shape."""
+    """This function checks that no data gives an empty frame in either shape."""
     session = _FakeSession(lambda _body: _Resp(200, _ok()))
     client = _client(session)
     frame = client.get_data("A1", 2020, 2020)
@@ -304,7 +318,7 @@ def test_empty_answer() -> None:
 
 
 def test_polars_output() -> None:
-    """as_polars returns a polars frame."""
+    """This function checks that as_polars returns a polars frame."""
     session = _FakeSession(_echo)
     frame = _client(session).get_data("A1", 2020, 2020, as_polars=True)
     assert type(frame).__module__.startswith("polars")
@@ -312,7 +326,7 @@ def test_polars_output() -> None:
 
 
 def test_chunks_series_and_years_keyless() -> None:
-    """60 series over 25 years without a key: 3 x 3 queries."""
+    """This function checks that 60 series over 25 years without a key take 3 x 3 queries."""
     session = _FakeSession(_echo)
     ids = [f"S{i:03d}" for i in range(60)]
     frame = _client(session).get_data(ids, 2000, 2024)
@@ -328,7 +342,7 @@ def test_chunks_series_and_years_keyless() -> None:
 
 
 def test_chunks_keyed() -> None:
-    """With a key, 60 series over 25 years are 2 x 2 queries."""
+    """This function checks that with a key, 60 series over 25 years are 2 x 2 queries."""
     session = _FakeSession(_echo)
     _client(session, key=KEY).get_data([f"S{i:03d}" for i in range(60)], 2000, 2024)
     assert len(session.bodies) == 4
@@ -340,7 +354,7 @@ def test_chunks_keyed() -> None:
 
 
 def test_default_span(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without start and end the last three years are asked for."""
+    """This function checks that without start and end the last three years are asked for."""
     # _span (arguments) and the client both read the current year.
     monkeypatch.setattr(arguments, "_this_year", lambda: 2026)
     monkeypatch.setattr(client_module, "_this_year", lambda: 2026)
@@ -353,7 +367,7 @@ def test_default_span(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_bad_arguments() -> None:
-    """Bad years, spans and ids are refused before any request."""
+    """This function checks that bad years, spans and ids are refused before any request."""
     session = _FakeSession(_echo)
     client = _client(session)
     with pytest.raises(ValueError, match="Not a year"):
@@ -370,7 +384,7 @@ def test_bad_arguments() -> None:
 
 @pytest.mark.parametrize("option", ["calculations", "annual_average", "catalog"])
 def test_keyed_options_need_a_key(option: str) -> None:
-    """Keyed-only options raise without a key, before any request."""
+    """This function checks that keyed-only options raise without a key, before any request."""
     session = _FakeSession(_echo)
     client: Any = _client(session)
     with pytest.raises(ValueError, match="needs a registration key"):
@@ -382,7 +396,7 @@ def test_keyed_options_need_a_key(option: str) -> None:
 # Errors and retries
 # --------------------------------------------------------------------------- #
 def test_quota_message_in_200() -> None:
-    """A 200 with the daily-threshold message raises QuotaExhausted, unretried."""
+    """This function checks that a 200 with the daily-threshold message raises QuotaExhausted, unretried."""
     session = _FakeSession(queue=[_Resp(200, _fixture("quota_exceeded.json"))])
     with pytest.raises(QuotaExhausted, match="daily threshold") as info:
         _client(session).get_data("A1", 2020, 2020)
@@ -392,7 +406,7 @@ def test_quota_message_in_200() -> None:
 
 
 def test_invalid_key_message() -> None:
-    """An invalid key says keys are renewed yearly, and never shows the key."""
+    """This function checks that an invalid key says keys are renewed yearly, and never shows the key."""
     session = _FakeSession(queue=[_Resp(200, _fixture("invalid_key.json"))])
     with pytest.raises(BLSError, match="renewed once a year") as info:
         _client(session, key=KEY).get_data("A1", 2020, 2020)
@@ -400,7 +414,7 @@ def test_invalid_key_message() -> None:
 
 
 def test_other_refusal() -> None:
-    """Any other refused query is a BLSError with BLS's message."""
+    """This function checks that any other refused query is a BLSError with BLS's message."""
     failed = {"status": "REQUEST_FAILED", "message": ["Invalid parameters."]}
     session = _FakeSession(queue=[_Resp(200, failed)])
     with pytest.raises(BLSError, match=r"REQUEST_FAILED.*Invalid parameters"):
@@ -408,7 +422,7 @@ def test_other_refusal() -> None:
 
 
 def test_unexpected_answers() -> None:
-    """A non-dict JSON answer or a body that is not JSON is a BLSError."""
+    """This function checks that a non-dict JSON answer or a body that is not JSON is a BLSError."""
     session = _FakeSession(queue=[_Resp(200, [1, 2]), _Resp(200, "<html>oops")])
     client = _client(session)
     with pytest.raises(BLSError, match="unexpected answer"):
@@ -418,7 +432,7 @@ def test_unexpected_answers() -> None:
 
 
 def test_http_429_not_retried() -> None:
-    """A 429 is the quota (or burst) limit: raised at once, never retried."""
+    """This function checks that a 429 is the quota (or burst) limit: raised at once, never retried."""
     session = _FakeSession(
         queue=[_Resp(429, "Too Many Requests", {"Retry-After": "5"})]
     )
@@ -428,14 +442,14 @@ def test_http_429_not_retried() -> None:
 
 
 def test_http_error() -> None:
-    """A 4xx is a BLSError quoting the status."""
+    """This function checks that a 4xx is a BLSError quoting the status."""
     session = _FakeSession(queue=[_Resp(400, "Bad Request")])
     with pytest.raises(BLSError, match="HTTP 400"):
         _client(session).get_data("A1", 2020, 2020)
 
 
 def test_5xx_retried_with_retry_after(sleeps: list[float]) -> None:
-    """A 503 waits its Retry-After, then the query is sent again."""
+    """This function checks that a 503 waits its Retry-After, then the query is sent again."""
     session = _FakeSession(
         _echo, queue=[_Resp(503, "busy", {"Retry-After": "7"}), _Resp(502, "bad")]
     )
@@ -446,7 +460,7 @@ def test_5xx_retried_with_retry_after(sleeps: list[float]) -> None:
 
 
 def test_5xx_gives_up() -> None:
-    """After the retries a 5xx is a BLSError."""
+    """This function checks that after the retries a 5xx is a BLSError."""
     session = _FakeSession(queue=[_Resp(500, "down")] * 2)
     with pytest.raises(BLSError, match="HTTP 500"):
         _client(session, max_retries=1).get_data("A1", 2020, 2020)
@@ -454,7 +468,7 @@ def test_5xx_gives_up() -> None:
 
 
 def test_transport_errors() -> None:
-    """Dropped connections are retried; certificate errors and others are not."""
+    """This function checks that dropped connections are retried; certificate errors and others are not."""
     session = _FakeSession(_echo, queue=[requests.ConnectionError("reset")])
     assert len(_client(session).get_data("A1", 2020, 2020)) == 2
     assert len(session.bodies) == 2
@@ -474,7 +488,7 @@ def test_transport_errors() -> None:
 
 
 def test_key_never_logged(caplog: pytest.LogCaptureFixture) -> None:
-    """Debug logs and messages do not show the key."""
+    """This function checks that debug logs and messages do not show the key."""
     session = _FakeSession(_echo)
     with caplog.at_level(logging.DEBUG):
         _client(session, key=KEY).get_data("A1", 2020, 2020)
@@ -486,7 +500,7 @@ def test_key_never_logged(caplog: pytest.LogCaptureFixture) -> None:
 # Latest, catalog, surveys
 # --------------------------------------------------------------------------- #
 def test_latest_uses_the_flag() -> None:
-    """The row BLS flags as latest is kept, one per series."""
+    """This function checks that the row BLS flags as latest is kept, one per series."""
     session = _FakeSession(queue=[_Resp(200, _fixture("data_keyless.json"))])
     frame = _client(session).latest("CUUR0000SA0,LNS14000000,PRS85006092")
     assert frame["series_id"].tolist() == [
@@ -501,7 +515,7 @@ def test_latest_uses_the_flag() -> None:
 
 
 def test_latest_falls_back_to_last_date() -> None:
-    """Without the flag, the last non-average observation is taken."""
+    """This function checks that without the flag, the last non-average observation is taken."""
     session = _FakeSession(_echo)
     frame = _client(session).latest("A1", tidy=True)
     assert len(frame) == 1
@@ -509,7 +523,7 @@ def test_latest_falls_back_to_last_date() -> None:
 
 
 def test_catalog_from_memory_and_fetched() -> None:
-    """Catalog rows come from memory when seen, else from one query."""
+    """This function checks that catalog rows come from memory when seen, else from one query."""
     session = _FakeSession(queue=[_Resp(200, _fixture("data_keyed.json"))])
     client = _client(session, key=KEY)
     frame = client.catalog("XXSYN0000001,XXSYN0000002")
@@ -526,13 +540,13 @@ def test_catalog_from_memory_and_fetched() -> None:
 
 
 def test_catalog_needs_a_key() -> None:
-    """Without a key the catalog is refused."""
+    """This function checks that without a key the catalog is refused."""
     with pytest.raises(ValueError, match="needs a registration key"):
         BLS().catalog("A1")
 
 
 def test_surveys() -> None:
-    """The survey list parses; one survey too."""
+    """This function checks that the survey list parses; one survey too."""
     one = {
         "status": "REQUEST_SUCCEEDED",
         "message": [],
@@ -558,7 +572,7 @@ def test_surveys() -> None:
 
 
 def test_surveys_single_dict_and_429() -> None:
-    """A single survey given as an object parses; a 429 is the quota."""
+    """This function checks that a single survey given as an object parses; a 429 is the quota."""
     single = {
         "status": "REQUEST_SUCCEEDED",
         "Results": {"survey": {"survey_abbreviation": "LN", "survey_name": "CPS"}},
@@ -588,7 +602,7 @@ def test_surveys_single_dict_and_429() -> None:
     ],
 )
 def test_exports_write_files(method: str, suffix: str, tmp_path: Path) -> None:
-    """Each writer fetches and writes one file."""
+    """This function checks that each writer fetches and writes one file."""
     client = _client(_FakeSession(_echo))
     path = getattr(client, method)(
         tmp_path / f"out.{suffix}", "A1,B2", start=2020, end=2020
@@ -600,7 +614,7 @@ def test_exports_write_files(method: str, suffix: str, tmp_path: Path) -> None:
 def test_update_csv_first_run_then_upsert(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The first run writes all; later runs re-fetch the look-back and upsert."""
+    """This function checks that the first run writes all; later runs re-fetch the look-back and upsert."""
     # _span (arguments) and the client both read the current year.
     monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
     monkeypatch.setattr(client_module, "_this_year", lambda: 2024)
@@ -648,7 +662,7 @@ def test_update_csv_first_run_then_upsert(
 
 
 def test_update_csv_tidy(tmp_path: Path) -> None:
-    """The tidy shape is keyed by series, frequency and date."""
+    """This function checks that the tidy shape is keyed by series, frequency and date."""
     path = tmp_path / "tidy.csv"
     session = _FakeSession(_echo)
     client = _client(session)
@@ -670,7 +684,7 @@ def test_update_csv_tidy(tmp_path: Path) -> None:
 
 
 def test_update_csv_empty_fetch_writes_nothing(tmp_path: Path) -> None:
-    """An empty first fetch does not create the file."""
+    """This function checks that an empty first fetch does not create the file."""
     path = tmp_path / "none.csv"
     client = _client(_FakeSession(lambda _b: _Resp(200, _ok())))
     assert client.update_csv(path, "A1", start=2020, end=2020).empty
@@ -678,7 +692,7 @@ def test_update_csv_empty_fetch_writes_nothing(tmp_path: Path) -> None:
 
 
 def test_update_csv_foreign_file(tmp_path: Path) -> None:
-    """A CSV without series_id and date is refused."""
+    """This function checks that a CSV without series_id and date is refused."""
     path = tmp_path / "other.csv"
     path.write_text("a,b\n1,2\n", encoding="utf-8")
     with pytest.raises(ValueError, match="is it a BLS extract"):
@@ -689,7 +703,7 @@ def test_update_csv_foreign_file(tmp_path: Path) -> None:
 
 
 def test_new_observations(tmp_path: Path) -> None:
-    """Only rows missing from (or revised in) the existing extract return."""
+    """This function checks that only rows missing from (or revised in) the existing extract return."""
     client = _client(_FakeSession(_echo))
     existing = client.get_data("A1", 2020, 2020)
     new = client.new_observations(existing, "A1", start=2020, end=2021)

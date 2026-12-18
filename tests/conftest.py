@@ -1,14 +1,14 @@
-"""Shared pytest fixtures."""
+"""This module provides shared pytest fixtures."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pytest
-import wrapkit.http
+import pytest  # For fixtures and monkeypatching
+import wrapkit.http  # For resetting the shared throttle state
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pathlib import Path  # For the temporary ledger path type
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,7 @@ def sleeps(
     request: pytest.FixtureRequest,
 ) -> list[float]:
     """
-    Record sleeps instead of sleeping, and isolate the throttle and quota.
+    This function records sleeps instead of sleeping, and isolates the throttle and quota.
 
     The client's throttle is shared by key across the process and its daily
     quota is counted in a ledger under the home directory. Without this every

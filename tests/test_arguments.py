@@ -1,20 +1,20 @@
-"""Tests for :mod:`pybls.arguments`: years and series ids."""
+"""This module tests :mod:`pybls.arguments`: years and series ids."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # For the type-checking-only import block
 
-import pandas as pd
-import pytest
+import pandas as pd  # For the expected timestamps
+import pytest  # For parametrising
 
-from pybls import arguments
+from pybls import arguments  # For the argument helpers
 
 if TYPE_CHECKING:
     pass
 
 
 def test_this_year() -> None:
-    """The current year is a plausible int."""
+    """This function checks that the current year is a plausible int."""
     assert arguments._this_year() >= 2026
 
 
@@ -28,5 +28,5 @@ def test_this_year() -> None:
     ],
 )
 def test_year(value: object, year: int) -> None:
-    """Years are read from ints, text and dates."""
+    """This function checks that years are read from ints, text and dates."""
     assert arguments._year(value) == year

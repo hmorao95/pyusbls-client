@@ -1,5 +1,5 @@
 """
-Client for the U.S. Bureau of Labor Statistics (BLS) Public Data API.
+This module provides the client for the U.S. Bureau of Labor Statistics (BLS) Public Data API.
 
 BLS serves its time series (CPI, employment, unemployment, wages, prices,
 productivity and more) through the Public Data API rooted at
@@ -42,42 +42,48 @@ Example:
     >>> bls.latest("CUUR0000SA0")
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import os  # Reads the BLS_API_KEY environment variable.
-import re  # Splits series ids and reads period codes.
-from pathlib import Path  # Paths of the files written.
-from typing import TYPE_CHECKING, Any, Literal, overload, override
+import os  # For the BLS_API_KEY environment variable
+import re  # For recognising the API's quota messages
+from pathlib import Path  # For the output file paths
+from typing import TYPE_CHECKING, Any, Literal, overload, override  # For type hints
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For the DataFrames the client returns
 
 # Shared plumbing of the wrappers (client base, logging, throttle, retries,
 # CLI, frames).
-from wrapkit.client import BaseClient
-from wrapkit.http import QuotaExhausted, RateLimit, RetryPolicy
-from wrapkit.incremental import read_existing, select_new, upsert
-from wrapkit.io import write_frame
-from wrapkit.log import RedactFilter, package_logger
+from wrapkit.client import BaseClient  # For the shared client base
+from wrapkit.http import QuotaExhausted, RateLimit, RetryPolicy  # For quota and retries
+from wrapkit.incremental import read_existing, select_new, upsert  # For the CSV updates
+from wrapkit.io import write_frame  # For the CSV/Excel/Parquet/JSON writers
+from wrapkit.log import RedactFilter, package_logger  # For key redaction and the logger
 
-from pybls.arguments import _chunks, _series_ids, _span, _this_year, _year_spans
-from pybls.exceptions import BLSError
-from pybls.incremental import _last_date, _text_like
+from pybls.arguments import (
+    _chunks,  # For batching series ids
+    _series_ids,  # For splitting series ids
+    _span,  # For the requested year span
+    _this_year,  # For the current year
+    _year_spans,  # For the year windows of a request
+)
+from pybls.exceptions import BLSError  # For the API error type
+from pybls.incremental import _last_date, _text_like  # For last dates and text columns
 from pybls.parsing import (
-    _CALCULATIONS,
-    _TIDY_DIMS,
-    _data_frame,
-    _finish,
-    _observation_rows,
-    _to_tidy,
+    _CALCULATIONS,  # For the calculation columns
+    _TIDY_DIMS,  # For the tidy dimension columns
+    _data_frame,  # For the default data frame
+    _finish,  # For the opt-in output options
+    _observation_rows,  # For the observation rows
+    _to_tidy,  # For the tidy shape
 )
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    from collections.abc import Mapping
+    from collections.abc import Mapping  # For the mapping argument types
 
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    import polars as pl
-    import requests
+    import polars as pl  # For the polars return type
+    import requests  # For the session and response types
 
 
 # Package name, also the logger name.
@@ -166,7 +172,7 @@ _REDACT_FILTER = RedactFilter([_KEY_FIELD]).install(_PACKAGE)
 
 def _messages(payload: Mapping[str, Any]) -> list[str]:
     """
-    Return the messages of an answer as strings.
+    This function returns the messages of an answer as strings.
 
     Args:
         payload (Mapping[str, Any]): The decoded answer.
@@ -181,7 +187,7 @@ def _messages(payload: Mapping[str, Any]) -> list[str]:
 
 def _check(payload: object, what: str) -> dict[str, Any]:
     """
-    Raise on an error answer; log the messages of a successful one.
+    This function raises on an error answer; logs the messages of a successful one.
 
     BLS answers HTTP 200 even when it refuses a query: the ``status`` field
     says ``REQUEST_NOT_PROCESSED`` or ``REQUEST_FAILED`` and ``message`` says
@@ -223,7 +229,7 @@ def _check(payload: object, what: str) -> dict[str, Any]:
 
 def _http_error(resp: requests.Response, what: str) -> None:
     """
-    Raise on an HTTP error status.
+    This function raises on an HTTP error status.
 
     Args:
         resp (requests.Response): The final answer.
@@ -251,7 +257,7 @@ def _http_error(resp: requests.Response, what: str) -> None:
 # --------------------------------------------------------------------------- #
 class BLS(BaseClient):
     """
-    Client for the BLS Public Data API.
+    This class is a client for the BLS Public Data API.
 
     Construct once and reuse. Requests share one HTTP session and wait on one
     throttle held to :data:`RATE_LIMIT` (no key) or :data:`RATE_LIMIT_KEYED`
@@ -304,7 +310,7 @@ class BLS(BaseClient):
         session: requests.Session | None = None,
     ) -> None:
         """
-        Set up the client; no request is sent.
+        This method sets up the client; no request is sent.
 
         Args:
             api_key (str | None): Registration key, or ``None`` for
@@ -333,7 +339,7 @@ class BLS(BaseClient):
     @override
     def _resolve_key(self, api_key: str | None) -> str | None:
         """
-        Return the key: ``api_key``, else ``BLS_API_KEY``, stripped.
+        This method returns the key: ``api_key``, else ``BLS_API_KEY``, stripped.
 
         An empty ``api_key`` falls back to the environment too, and a blank
         key means none.
@@ -349,7 +355,7 @@ class BLS(BaseClient):
     @override
     def _rate_limit(self) -> RateLimit:
         """
-        Return the limit for this client: the keyed one with a key.
+        This method returns the limit for this client: the keyed one with a key.
 
         Returns:
             RateLimit: :data:`RATE_LIMIT_KEYED` or :data:`RATE_LIMIT`.
@@ -359,7 +365,7 @@ class BLS(BaseClient):
     @override
     def _throttle_key(self) -> str:
         """
-        Return the key the throttle shares its history (and daily ledger) under.
+        This method returns the key the throttle shares its history (and daily ledger) under.
 
         BLS counts keyless queries per address and keyed ones per key, so the
         two have separate quotas. The name says which, never the key itself.
@@ -372,7 +378,7 @@ class BLS(BaseClient):
     @override
     def _repr_fields(self) -> dict[str, object]:
         """
-        Return what ``repr`` shows: ``BLS(keyed=..., timeout=...)``.
+        This method returns what ``repr`` shows: ``BLS(keyed=..., timeout=...)``.
 
         Returns:
             dict[str, object]: ``keyed`` and ``timeout``, never the key.
@@ -382,7 +388,7 @@ class BLS(BaseClient):
     @property
     def api_key(self) -> str | None:
         """
-        The registration key, or ``None`` without one.
+        This method returns the registration key, or ``None`` without one.
 
         Returns:
             str | None: The key.
@@ -392,7 +398,7 @@ class BLS(BaseClient):
     @property
     def keyed(self) -> bool:
         """
-        Tell whether the client has a registration key.
+        This method tells whether the client has a registration key.
 
         Returns:
             bool: ``True`` with a key.
@@ -402,7 +408,7 @@ class BLS(BaseClient):
     @property
     def max_series(self) -> int:
         """
-        Series per query: 50 with a key, 25 without.
+        This method returns the series per query: 50 with a key, 25 without.
 
         Returns:
             int: The cap.
@@ -412,7 +418,7 @@ class BLS(BaseClient):
     @property
     def max_years(self) -> int:
         """
-        Years per query: 20 with a key, 10 without.
+        This method returns the years per query: 20 with a key, 10 without.
 
         Returns:
             int: The cap.
@@ -425,7 +431,7 @@ class BLS(BaseClient):
     @override
     def _check(self, resp: requests.Response, label: str) -> None:
         """
-        Raise on an HTTP error status.
+        This method raises on an HTTP error status.
 
         BLS reports a refused query in the body of an HTTP 200 answer; the
         data methods read that with the module's ``_check``.
@@ -444,7 +450,7 @@ class BLS(BaseClient):
     @override
     def _decode_json(self, resp: requests.Response, label: str) -> dict[str, Any]:
         """
-        Decode a JSON answer.
+        This method decodes a JSON answer.
 
         Args:
             resp (requests.Response): The answer.
@@ -465,7 +471,7 @@ class BLS(BaseClient):
 
     def _post(self, body: dict[str, Any], what: str) -> dict[str, Any]:
         """
-        POST one query to :data:`DATA_URL`, retrying transient failures.
+        This method POSTs one query to :data:`DATA_URL`, retrying transient failures.
 
         Every attempt waits on the throttle and counts against the daily
         quota. 5xx answers and dropped connections are retried; a numeric
@@ -490,7 +496,7 @@ class BLS(BaseClient):
 
     def _get(self, path: str, what: str) -> dict[str, Any]:
         """
-        GET one path below :data:`BASE_URL`.
+        This method GETs one path below :data:`BASE_URL`.
 
         Args:
             path (str): The path, such as ``surveys``.
@@ -504,7 +510,7 @@ class BLS(BaseClient):
 
     def _need_key(self, feature: str) -> None:
         """
-        Refuse a feature that needs a registration key when there is none.
+        This method refuses a feature that needs a registration key when there is none.
 
         Args:
             feature (str): The feature, for the message.
@@ -530,7 +536,7 @@ class BLS(BaseClient):
         catalog: bool = False,
     ) -> pd.DataFrame:
         """
-        Fetch observations, one query per chunk of series and years.
+        This method fetches observations, one query per chunk of series and years.
 
         Args:
             series (object): Series ids.
@@ -590,7 +596,7 @@ class BLS(BaseClient):
 
     def _pandas(self, series: object, options: Mapping[str, Any]) -> pd.DataFrame:
         """
-        Fetch observations as a pandas frame, for the writers and updates.
+        This method fetches observations as a pandas frame, for the writers and updates.
 
         Args:
             series (object): Series ids.
@@ -645,7 +651,7 @@ class BLS(BaseClient):
         as_polars: bool = False,
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Fetch the observations of one or more series.
+        This method fetches the observations of one or more series.
 
         The query is split into chunks of :attr:`max_series` series and
         :attr:`max_years` years; each chunk is one query against the daily
@@ -705,7 +711,7 @@ class BLS(BaseClient):
         self, series: object, *, tidy: bool = False, as_polars: bool = False
     ) -> pd.DataFrame | pl.DataFrame:
         """
-        Return the latest observation of each series.
+        This method returns the latest observation of each series.
 
         Asks for the last three years in as few queries as the series cap
         allows (one query per 25 or 50 series) and keeps the row BLS flags as
@@ -736,7 +742,7 @@ class BLS(BaseClient):
     # ------------------------------------------------------------------ #
     def catalog(self, series: object) -> pd.DataFrame:
         """
-        Return the catalog metadata of series (title, survey, area, ...).
+        This method returns the catalog metadata of series (title, survey, area, ...).
 
         Series seen with ``catalog=True`` are answered from memory; the rest
         are fetched with the current year only, one query per
@@ -763,7 +769,7 @@ class BLS(BaseClient):
 
     def surveys(self, survey: str | None = None) -> pd.DataFrame:
         """
-        List the BLS surveys, or describe one.
+        This method lists the BLS surveys, or describes one.
 
         Each call is one request (it counts against the daily quota).
 
@@ -799,7 +805,7 @@ class BLS(BaseClient):
         **kwargs: Any,
     ) -> Path:
         """
-        Fetch observations and write them to a file.
+        This method fetches observations and writes them to a file.
 
         Args:
             path (str | Path): Destination.
@@ -817,7 +823,7 @@ class BLS(BaseClient):
 
     def to_csv(self, path: str | Path, series: object, **kwargs: Any) -> Path:
         """
-        Fetch observations and write them to a CSV file.
+        This method fetches observations and writes them to a CSV file.
 
         Args:
             path (str | Path): Destination.
@@ -832,7 +838,7 @@ class BLS(BaseClient):
 
     def to_excel(self, path: str | Path, series: object, **kwargs: Any) -> Path:
         """
-        Fetch observations and write them to an Excel workbook.
+        This method fetches observations and writes them to an Excel workbook.
 
         Args:
             path (str | Path): Destination ``.xlsx``.
@@ -846,7 +852,7 @@ class BLS(BaseClient):
 
     def to_parquet(self, path: str | Path, series: object, **kwargs: Any) -> Path:
         """
-        Fetch observations and write them to a Parquet file.
+        This method fetches observations and writes them to a Parquet file.
 
         Args:
             path (str | Path): Destination ``.parquet``.
@@ -860,7 +866,7 @@ class BLS(BaseClient):
 
     def to_json(self, path: str | Path, series: object, **kwargs: Any) -> Path:
         """
-        Fetch observations and write them to a JSON file (one record per row).
+        This method fetches observations and writes them to a JSON file (one record per row).
 
         Args:
             path (str | Path): Destination ``.json``.
@@ -878,7 +884,7 @@ class BLS(BaseClient):
     @staticmethod
     def _keys(frame: pd.DataFrame, *, tidy: bool) -> tuple[list[str], list[str]]:
         """
-        Return the key and compared columns of an extract.
+        This method returns the key and compared columns of an extract.
 
         The default shape is keyed by series, year and period; the tidy shape
         by series, frequency and date. The value, the footnotes (a revision
@@ -909,7 +915,7 @@ class BLS(BaseClient):
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Fetch only the observations missing from an already-extracted set.
+        This method fetches only the observations missing from an already-extracted set.
 
         The file-free building block behind :meth:`update_csv`: fetches with
         :meth:`get_data` and returns the rows whose key is not in ``existing``,
@@ -945,7 +951,7 @@ class BLS(BaseClient):
         **kwargs: Any,
     ) -> pd.DataFrame:
         """
-        Incrementally update a CSV with new and revised observations.
+        This method incrementally updates a CSV with new and revised observations.
 
         On the first run the whole extract is written (from ``start``, or the
         last three years). Later runs re-fetch the last ``lookback_years``

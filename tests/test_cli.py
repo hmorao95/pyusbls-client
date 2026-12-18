@@ -1,17 +1,23 @@
-"""Tests for :mod:`pybls.cli`: the Fire commands and the entry point."""
+"""This module tests :mod:`pybls.cli`: the Fire commands and the entry point."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import sys
-from pathlib import Path
-from typing import TYPE_CHECKING
+import sys  # For the command-line arguments and streams
+from pathlib import Path  # For the temporary output paths
+from typing import TYPE_CHECKING  # For the type-checking-only import block
 
-import fire
-import pytest
+import fire  # For driving the CLI facade
+import pytest  # For fixtures, monkeypatching and raises
 
-from pybls import cli as cli_module
-from pybls import client as client_module
-from tests.fakes import _client, _echo, _FakeSession, _fixture, _Resp
+from pybls import cli as cli_module  # For the CLI facade and entry points
+from pybls import client as client_module  # For the API base URL
+from tests.fakes import (
+    _client,  # For a client on a fake session
+    _echo,  # For an answer that echoes the request
+    _FakeSession,  # For the fake session
+    _fixture,  # For loading the fixtures
+    _Resp,  # For canned responses
+)
 
 if TYPE_CHECKING:
     pass
@@ -21,7 +27,7 @@ if TYPE_CHECKING:
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def cli_session(monkeypatch: pytest.MonkeyPatch) -> _FakeSession:
-    """Make the CLI build a client on a fake session."""
+    """This function makes the CLI build a client on a fake session."""
     session = _FakeSession(
         _echo,
         routes={
@@ -33,7 +39,7 @@ def cli_session(monkeypatch: pytest.MonkeyPatch) -> _FakeSession:
 
 
 def test_cli_commands(cli_session: _FakeSession, tmp_path: Path) -> None:
-    """Each subcommand returns text, or writes a file with --out."""
+    """This function checks that each subcommand returns text, or writes a file with --out."""
     text = fire.Fire(
         cli_module._Cli, command=["data", "A1,B2", "--start", "2020", "--end", "2020"]
     )
@@ -59,7 +65,7 @@ def test_cli_commands(cli_session: _FakeSession, tmp_path: Path) -> None:
 
 
 def test_cli_catalog_needs_key(cli_session: _FakeSession) -> None:
-    """The catalog command without a key fails with a clear message."""
+    """This function checks that the catalog command without a key fails with a clear message."""
     with pytest.raises(ValueError, match="registration key"):
         fire.Fire(cli_module._Cli, command=["catalog", "A1"])
 
@@ -69,7 +75,7 @@ def test_main_error_exits_1(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """An expected error prints a short message and exits with code 1."""
+    """This function checks that an expected error prints a short message and exits with code 1."""
     monkeypatch.setattr(sys, "argv", ["pybls-client", "data", "A1", "--calculations"])
     with pytest.raises(SystemExit) as info:
         cli_module.main()
@@ -82,7 +88,7 @@ def test_main_tidy_flag(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """--tidy is a boolean flag, accepted before other arguments."""
+    """This function checks that --tidy is a boolean flag, accepted before other arguments."""
     monkeypatch.setattr(
         sys,
         "argv",
@@ -96,7 +102,7 @@ def test_main_tidy_flag(
 
 
 def test_cli_entry_point_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``cli()`` sets UTF-8 pipes, runs ``main()`` and returns None (exit 0)."""
+    """This function checks that ``cli()`` sets UTF-8 pipes, runs ``main()`` and returns None (exit 0)."""
     calls: list[str] = []
     monkeypatch.setattr(cli_module, "_utf8_pipes", lambda: calls.append("pipes"))
     monkeypatch.setattr(cli_module, "main", lambda: calls.append("main"))
@@ -105,10 +111,10 @@ def test_cli_entry_point_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_utf8_pipes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Redirected streams are switched to UTF-8; a console is left alone."""
+    """This function checks that redirected streams are switched to UTF-8; a console is left alone."""
 
     class Stream:
-        """A stand-in for a text stream."""
+        """This class is a stand-in for a text stream."""
 
         def __init__(self, *, tty: bool) -> None:
             self.tty = tty

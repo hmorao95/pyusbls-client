@@ -1,5 +1,5 @@
 """
-Public package interface for :mod:`pybls`.
+This module is the public package interface for :mod:`pybls`.
 
 This package wraps the U.S. Bureau of Labor Statistics (BLS) Public Data API:
 the observations of any number of series (split into counted queries under
@@ -26,21 +26,21 @@ Exports:
     main: Entry point for the ``python-fire`` command-line interface.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from pybls.cli import main
+from pybls.cli import main  # For re-exporting the CLI entry point
 from pybls.client import (
-    BASE_URL,
-    BLS,
-    DATA_URL,
-    MAX_SERIES,
-    MAX_SERIES_KEYED,
-    MAX_YEARS,
-    MAX_YEARS_KEYED,
-    RATE_LIMIT,
-    RATE_LIMIT_KEYED,
+    BASE_URL,  # For re-exporting the API base URL
+    BLS,  # For re-exporting the client
+    DATA_URL,  # For re-exporting the data URL
+    MAX_SERIES,  # For re-exporting the series cap without a key
+    MAX_SERIES_KEYED,  # For re-exporting the series cap with a key
+    MAX_YEARS,  # For re-exporting the year cap without a key
+    MAX_YEARS_KEYED,  # For re-exporting the year cap with a key
+    RATE_LIMIT,  # For re-exporting the limit without a key
+    RATE_LIMIT_KEYED,  # For re-exporting the limit with a key
 )
-from pybls.exceptions import BLSError, QuotaExhausted
+from pybls.exceptions import BLSError, QuotaExhausted  # For re-exporting the exceptions
 
 #: The package version (also in pyproject.toml and CITATION.cff).
 __version__ = "0.1.0"

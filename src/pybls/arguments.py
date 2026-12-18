@@ -1,20 +1,20 @@
 """
-Checking and splitting the arguments of a query: series ids and years (no HTTP).
+This module checks and splits the arguments of a query: series ids and years (no HTTP).
 
 Each query is capped in series and years; the helpers here split a request
 into chunks of those caps.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import datetime as dt  # The current year, and dates passed as start/end.
-import re  # Splits series ids and reads period codes.
-from collections.abc import Iterable  # Tells one series id from several.
-from typing import TYPE_CHECKING
+import datetime as dt  # For the current year and start/end dates
+import re  # For splitting series ids and reading years
+from collections.abc import Iterable  # For telling one series id from several
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    from collections.abc import Sequence
+    from collections.abc import Sequence  # For the series list type
 
 
 # A series id: upper-case letters, digits, "_", "-" and "#".
@@ -26,7 +26,7 @@ _SERIES_ID = re.compile(r"^[A-Z0-9_#-]+$")
 # --------------------------------------------------------------------------- #
 def _series_ids(values: object) -> list[str]:
     """
-    Parse series ids: one id, a ``,``/``;``/space-separated string, or a list.
+    This function parses series ids: one id, a ``,``/``;``/space-separated string, or a list.
 
     Ids are upper-cased (BLS ids hold no lower-case letters) and duplicates
     are dropped, keeping the first.
@@ -60,7 +60,7 @@ def _series_ids(values: object) -> list[str]:
 
 def _year(value: object) -> int:
     """
-    Read a year from an int, a date or text such as ``2020`` or ``2020-06``.
+    This function reads a year from an int, a date or text such as ``2020`` or ``2020-06``.
 
     Args:
         value (object): The argument.
@@ -83,7 +83,7 @@ def _year(value: object) -> int:
 
 def _this_year() -> int:
     """
-    Return the current year in UTC.
+    This function returns the current year in UTC.
 
     Returns:
         int: The year.
@@ -93,7 +93,7 @@ def _this_year() -> int:
 
 def _span(start: object, end: object) -> tuple[int, int]:
     """
-    Resolve the first and last year of a query.
+    This function resolves the first and last year of a query.
 
     Args:
         start (object): The first year; ``None`` for two years before ``end``
@@ -116,7 +116,7 @@ def _span(start: object, end: object) -> tuple[int, int]:
 
 def _chunks(items: Sequence[str], size: int) -> list[list[str]]:
     """
-    Split a list into consecutive pieces of at most ``size`` items.
+    This function splits a list into consecutive pieces of at most ``size`` items.
 
     Args:
         items (Sequence[str]): The items.
@@ -130,7 +130,7 @@ def _chunks(items: Sequence[str], size: int) -> list[list[str]]:
 
 def _year_spans(first: int, last: int, size: int) -> list[tuple[int, int]]:
     """
-    Split a span of years into consecutive spans of at most ``size`` years.
+    This function splits a span of years into consecutive spans of at most ``size`` years.
 
     Args:
         first (int): The first year.

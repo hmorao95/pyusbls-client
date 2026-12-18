@@ -1,17 +1,17 @@
-"""Tests for :mod:`pybls.__main__` (``python -m pybls``)."""
+"""This module tests :mod:`pybls.__main__` (``python -m pybls``)."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-import runpy
-import sys
+import runpy  # For running the package as ``python -m``
+import sys  # For the command-line arguments
 
-import pytest
+import pytest  # For monkeypatching, output capture and raises
 
 
 def test_python_m_runs_the_cli(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """``python -m pybls`` runs the same CLI as the console script."""
+    """This function checks that ``python -m pybls`` runs the same CLI as the console script."""
     monkeypatch.setattr(sys, "argv", ["pybls-client", "--help"])
     with pytest.raises(SystemExit) as excinfo:
         runpy.run_module("pybls", run_name="__main__")

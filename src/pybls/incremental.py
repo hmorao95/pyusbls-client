@@ -1,19 +1,19 @@
-"""Incremental CSV updates: the last stored date and matching text dtypes (no HTTP)."""
+"""This module handles incremental CSV updates: the last stored date and matching text dtypes (no HTTP)."""
 
-from __future__ import annotations
+from __future__ import annotations  # For postponed evaluation of annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
-import pandas as pd  # The tabular data type returned throughout.
+import pandas as pd  # For reading the stored CSV and its dtypes
 
 if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
-    from pathlib import Path
+    from pathlib import Path  # For the CSV path type
 
 
 def _text_like(prior: pd.DataFrame, fresh: pd.DataFrame) -> pd.DataFrame:
     """
-    Give the stored text columns the fresh frame's ``string`` dtype.
+    This function gives the stored text columns the fresh frame's ``string`` dtype.
 
     A CSV is read back as plain objects, and a column that is all missing
     there (no footnote yet, the tidy ``unit``) would make pandas 2 warn when
@@ -35,7 +35,7 @@ def _text_like(prior: pd.DataFrame, fresh: pd.DataFrame) -> pd.DataFrame:
 
 def _last_date(path: Path) -> pd.Timestamp | None:
     """
-    Return the last stored date of the series that lags most in a CSV.
+    This function returns the last stored date of the series that lags most in a CSV.
 
     Annual averages are left out: they are dated 1 January of their year.
 
