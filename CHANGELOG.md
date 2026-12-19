@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- `update_csv` now runs on wrapkit's shared update,
+  `wrapkit.incremental.update_frame`, instead of chaining its steps here. What
+  it adds, keeps and returns is unchanged, and so are the look-back window,
+  the empty-fetch handling and the CLI's status line, but:
+  - the first run's file is now sorted by the key (series, year as a number
+    and period; in the tidy shape series, frequency and date), as later runs
+    already were (it used to keep the fetch order);
+  - a stored file with other columns (the other shape, other calculations)
+    raises `wrapkit.incremental.SchemaChangeError` instead of being merged
+    into a mixed file.
 - Every import carries a comment on what the module uses it for, and every
   docstring summary starts with "This module", "This class", "This method" or
   "This function".

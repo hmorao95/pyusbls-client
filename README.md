@@ -156,8 +156,11 @@ up to the last stored date of the series that lags most, because BLS revises
 seasonally adjusted data for several years back each year. That is one query
 per 25 series without a key (50 with one). Rows are matched on series, year
 and period (in the tidy shape on series, frequency and date); a changed value
-or footnote counts as a revision. Use the same series and options on every
-run.
+or footnote counts as a revision. The update is wrapkit's `update_frame`: the
+file is sorted by that key and has the same bytes on every run. Use the same
+series and options on every run: a stored file with other columns (the other
+shape, other calculations) raises `wrapkit.incremental.SchemaChangeError`
+instead of mixing rows.
 
 ## Downloads and memory
 

@@ -16,6 +16,7 @@ import pandas as pd  # For reading back DataFrames and NaN checks
 import pytest  # For fixtures, markers and raises
 import requests  # For transport errors
 from wrapkit.http import QuotaExhausted, RateLimitError  # For the quota and rate errors
+from wrapkit.incremental import SchemaChangeError  # For the column-change error
 from wrapkit.testing import FakeSession as WrapkitSession  # For a caller's session
 
 from pybls import (
@@ -684,11 +685,28 @@ def test_update_csv_tidy(tmp_path: Path) -> None:
 
 
 def test_update_csv_empty_fetch_writes_nothing(tmp_path: Path) -> None:
-    """This function checks that an empty first fetch does not create the file."""
+    """This function checks that an empty fetch does not create the file, nor touch a stored one."""
     path = tmp_path / "none.csv"
     client = _client(_FakeSession(lambda _b: _Resp(200, _ok())))
     assert client.update_csv(path, "A1", start=2020, end=2020).empty
     assert not path.exists()
+    stored = tmp_path / "tidy.csv"
+    _client(_FakeSession(_echo)).update_csv(stored, "A1", start=2020, tidy=True)
+    written = stored.read_bytes()
+    assert client.update_csv(stored, "A1", start=2020, end=2020, tidy=True).empty
+    assert stored.read_bytes() == written
+
+
+def test_update_csv_refuses_other_shape(tmp_path: Path) -> None:
+    """This function checks that a stored file of the other shape raises and is left as it is."""
+    path = tmp_path / "bls.csv"
+    client = _client(_FakeSession(_echo))
+    client.update_csv(path, "A1", start=2020, end=2021, tidy=True)
+    written = path.read_bytes()
+    assert b"\r\n" not in written
+    with pytest.raises(SchemaChangeError):
+        client.update_csv(path, "A1", start=2020, end=2021)
+    assert path.read_bytes() == written
 
 
 def test_update_csv_foreign_file(tmp_path: Path) -> None:

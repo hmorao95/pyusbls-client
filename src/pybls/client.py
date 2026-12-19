@@ -55,7 +55,11 @@ import pandas as pd  # For the DataFrames the client returns
 # CLI, frames).
 from wrapkit.client import BaseClient  # For the shared client base
 from wrapkit.http import QuotaExhausted, RateLimit, RetryPolicy  # For quota and retries
-from wrapkit.incremental import read_existing, select_new, upsert  # For the CSV updates
+from wrapkit.incremental import (
+    read_existing,  # For reading an earlier extract
+    select_new,  # For picking new and revised rows
+    update_frame,  # For the shared CSV update
+)
 from wrapkit.io import write_frame  # For the CSV/Excel/Parquet/JSON writers
 from wrapkit.log import RedactFilter, package_logger  # For key redaction and the logger
 
@@ -67,7 +71,7 @@ from pybls.arguments import (
     _year_spans,  # For the year windows of a request
 )
 from pybls.exceptions import BLSError  # For the API error type
-from pybls.incremental import _last_date, _text_like  # For last dates and text columns
+from pybls.incremental import _last_date  # For the last stored date
 from pybls.parsing import (
     _CALCULATIONS,  # For the calculation columns
     _TIDY_DIMS,  # For the tidy dimension columns
@@ -960,7 +964,11 @@ class BLS(BaseClient):
         a five-year look-back is one query per series chunk with or without a
         key. New rows are appended, changed values and footnotes overwrite
         stale ones, and stored history is kept. Use the same series and
-        options on every run.
+        options on every run. The update is wrapkit's ``update_frame``: rows
+        are sorted by the key (``year`` as a number), the file has the same
+        bytes on every run, and a stored file with other columns (the other
+        shape, other calculations) raises
+        ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path (str | Path): CSV to create or update in place.
@@ -981,28 +989,34 @@ class BLS(BaseClient):
         if options.get("start") is None and (last := _last_date(path)) is not None:
             options["start"] = last.year - max(1, int(lookback_years)) + 1
         fresh = self._pandas(series, options)
-        keys, values = self._keys(fresh, tidy=tidy)
-        prior = read_existing(path, fresh, values[:-1], text_cols=["period"])
-        if prior.empty:
-            if fresh.empty:
+        if fresh.empty:
+            # Nothing to add; an empty answer may lack the columns, so it is
+            # not handed to the update's column check.
+            if read_existing(path, fresh).empty:
                 _log.info("No data fetched; %s not written", path)
-                return fresh
-            write_frame(fresh, path, "csv")
-            _log.info("Created %s with %d rows", path, len(fresh))
+            else:
+                _log.info("%s is already up to date", path)
             return fresh
-        delta = select_new(fresh, prior, keys, values)
-        if delta.empty:
-            _log.info("%s is already up to date", path)
-            return delta
-        sort = [*_TIDY_DIMS, "date"] if tidy else keys
-        combined = upsert(
-            _text_like(prior, fresh), fresh, keys, sort, numeric_cols=["year"]
-        )
-        write_frame(combined, path, "csv")
-        _log.info(
-            "Upserted %d new/revised rows into %s (%d rows total)",
-            len(delta),
+        keys, values = self._keys(fresh, tidy=tidy)
+        result = update_frame(
             path,
-            len(combined),
+            fresh,
+            keys,
+            [*_TIDY_DIMS, "date"] if tidy else keys,
+            value_cols=values,
+            number_cols=values[:-1],
+            text_cols=["period"],
+            numeric_cols=["year"],
         )
-        return delta
+        if result.created:
+            _log.info("Created %s with %d rows", path, result.rows)
+        elif not result.written:
+            _log.info("%s is already up to date", path)
+        else:
+            _log.info(
+                "Upserted %d new/revised rows into %s (%d rows total)",
+                len(result.changes),
+                path,
+                result.rows,
+            )
+        return result.changes
