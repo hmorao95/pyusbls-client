@@ -1,6 +1,10 @@
 # pybls-client
+*This project is independent and not affiliated with or endorsed by the U.S. Bureau of Labor Statistics (BLS).*
+*It was built to make research data extraction from the U.S. Bureau of Labor Statistics (BLS) less burdensome and more reproducible: every request is rate-limited and logged.*
 
 [![PyPI](https://img.shields.io/pypi/v/pybls-client.svg)](https://pypi.org/project/pybls-client/)
+[![Downloads](https://static.pepy.tech/badge/pybls-client/month)](https://pepy.tech/projects/pybls-client)
+[![GitHub release](https://img.shields.io/github/v/release/hmorao95/pybls-client)](https://github.com/hmorao95/pybls-client/releases)
 [![CI](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml)
 [![Docs](https://github.com/hmorao95/pybls-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/docs.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
