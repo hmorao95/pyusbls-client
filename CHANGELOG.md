@@ -60,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   `pyproject.toml`, `uv.lock` and the GitHub workflows; `.editorconfig`, a
   pull-request template and "Writing for human readers" and "Code review"
   sections in `AGENTS.md` are added. No change to the package.
+- CI also runs the tests on Python 3.13 (a `test` job on 3.12 and 3.13), so
+  every Python version the classifiers claim is tested.
 
 ### Added
 

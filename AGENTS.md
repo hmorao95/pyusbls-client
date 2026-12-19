@@ -87,8 +87,9 @@ the requirement here.
 uv sync
 ```
 
-`.python-version` pins Python 3.12, the supported floor, locally. CI runs on
-3.12 via `UV_PYTHON`.
+`.python-version` pins Python 3.12, the supported floor, locally. CI sets
+`UV_PYTHON` for each job: 3.12 for the checks, 3.12 and 3.13 for the
+tests.
 
 ## Quality gate (must pass before every commit)
 
