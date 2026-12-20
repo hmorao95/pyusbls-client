@@ -105,9 +105,9 @@ class _Cli:
         series: str,
         start: str | None = None,
         end: str | None = None,
-        calculations: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
-        annual_average: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
-        tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        calculations: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default] - a Fire flag
+        annual_average: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default] - a Fire flag
+        tidy: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default] - a Fire flag
         out: str | None = None,
     ) -> str:
         """
@@ -138,7 +138,7 @@ class _Cli:
     def latest(
         self,
         series: str,
-        tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        tidy: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default] - a Fire flag
         out: str | None = None,
     ) -> str:
         """
@@ -186,8 +186,8 @@ class _Cli:
         series: str,
         start: str | None = None,
         lookback_years: int = 5,
-        calculations: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
-        tidy: bool = False,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument] - a Fire flag
+        calculations: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default] - a Fire flag
+        tidy: bool = False,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default] - a Fire flag
     ) -> str:
         """
         This method incrementally updates a CSV and reports the row count.

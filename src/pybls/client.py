@@ -448,7 +448,7 @@ class BLS(BaseClient):
             QuotaExhausted: On HTTP 429 (too many requests), which is not
                 retried.
             BLSError: On any other status of 400 or more.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by _http_error
+        """  # ruff: ignore[extraneous-docstring-exception] - raised by _http_error
         _http_error(resp, label)
 
     @override
