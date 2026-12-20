@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`pybls-client` (import package `pybls`) is a small, typed Python wrapper around the
+`pyusbls-client` (import package `pybls`) is a small, typed Python wrapper around the
 U.S. Bureau of Labor Statistics (BLS) Public Data API v2. It fetches any
 number of series over any span of years, splitting the request into queries
 under the API's per-query caps and counting each against the daily quota;
@@ -25,7 +25,7 @@ Layout:
   - `parsing.py`: period codes, footnotes, observations and the frames.
   - `incremental.py`: the last stored date and text dtypes for `update_csv`.
   - `cli.py`: the Fire CLI, `main()` and `cli()`, the console-script entry
-    point (`pybls-client = "pybls.cli:cli"`).
+    point (`pyusbls-client = "pybls.cli:cli"`).
   - `__main__.py` enables `python -m pybls`.
   `client` may import the helper modules, never `cli`.
 - `tests/`: pytest suite on recorded and synthetic BLS answers
@@ -34,7 +34,8 @@ Layout:
   network.
 - `outputs/`: default destination for CLI extracts (contents gitignored).
 - `docs/`: Sphinx site (MyST pages, autodoc API reference), built by
-  `.github/workflows/docs.yml`, not deployed.
+  `.github/workflows/docs.yml`; the site deploys to GitHub Pages,
+  https://hmorao95.github.io/pyusbls-client/, from `main`.
 
 Shared plumbing comes from [`wrapkit`](https://github.com/hmorao95/wrapkit),
 a PyPI dependency (`wrapkit>=0.11,<0.12`): the client base class
@@ -89,7 +90,9 @@ uv sync
 
 `.python-version` pins Python 3.12, the supported floor, locally. CI sets
 `UV_PYTHON` for each job: 3.12 for the checks, 3.12 and 3.13 for the
-tests.
+tests. The docs build (warnings are errors) runs in
+`.github/workflows/docs.yml`; the site deploys to GitHub Pages
+(https://hmorao95.github.io/pyusbls-client/) from `main`.
 
 ## Quality gate (must pass before every commit)
 
@@ -192,7 +195,9 @@ forbid redistributing is committed or shipped in the package.
 - Releasing (SemVer): move `[Unreleased]` items under a dated section, bump
   the version in `pyproject.toml`, `src/pybls/__init__.py`, `CITATION.cff`,
   the README citation and `uv.lock`, then `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is on PyPI as `pybls-client`. Publishing a GitHub release runs
-  `.github/workflows/publish.yml` (Trusted Publishing), which checks that the
-  tag, `pyproject.toml`, `CITATION.cff` and `__version__` agree and uploads
-  the build.
+- A published GitHub release publishes to PyPI as `pyusbls-client`:
+  `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI Trusted
+  Publishing, no token) runs on `release: published`, from the release tag, and
+  first checks that the tag, `pyproject`, `CITATION` and `__version__` versions
+  agree. It needs the `pypi` environment and the PyPI trusted publisher. PyPI
+  refused the name `pybls-client` as too similar to the existing `pybls`.

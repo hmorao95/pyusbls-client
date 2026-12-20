@@ -13,7 +13,7 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     env:
-      # The supported floor; keeps every uv command on 3.12.
+      # Every uv command runs on the minimum supported Python.
       UV_PYTHON: "3.12"
     steps:
       # Actions are pinned to a commit, not a tag: a tag can be moved to other
@@ -31,7 +31,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --frozen --python 3.12
 
       - name: Ruff lint
         run: uv run ruff check --output-format=github .

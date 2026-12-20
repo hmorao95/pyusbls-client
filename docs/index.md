@@ -1,4 +1,4 @@
-# pybls-client
+# pyusbls-client
 
 A small, typed Python wrapper for the U.S. Bureau of Labor Statistics (BLS)
 Public Data API, with pandas or polars output.

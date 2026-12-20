@@ -77,8 +77,8 @@ def test_new_session_gets_user_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(client.session, "request", request)
     client.get_data("A1", 2020, 2020)
     agent = sent[0]["headers"]["User-Agent"]
-    assert "pybls-client/" in agent
-    assert agent.endswith("+https://github.com/hmorao95/pybls-client)")
+    assert "pyusbls-client/" in agent
+    assert agent.endswith("+https://github.com/hmorao95/pyusbls-client)")
     assert sent[0]["timeout"] == pytest.approx(60.0)
 
 
@@ -91,7 +91,7 @@ def test_callers_session_keeps_its_user_agent() -> None:
     stock = _FakeSession(_echo)
     stock.headers["User-Agent"] = "python-requests/2.32.0"
     _client(stock).get_data("A1", 2020, 2020)
-    assert "pybls-client/" in stock.sent_headers[0]["User-Agent"]
+    assert "pyusbls-client/" in stock.sent_headers[0]["User-Agent"]
 
 
 def test_close_keeps_a_callers_session(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -287,8 +287,8 @@ class BLS(BaseClient):
             used as passed (one with its own User-Agent keeps it).
     """
 
-    distribution = "pybls-client"
-    project_url = "https://github.com/hmorao95/pybls-client"
+    distribution = "pyusbls-client"
+    project_url = "https://github.com/hmorao95/pyusbls-client"
     default_base_url = BASE_URL
     default_timeout = 60.0
     retry_policy = _RETRY_POLICY
