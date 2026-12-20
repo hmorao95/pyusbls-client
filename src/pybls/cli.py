@@ -1,5 +1,5 @@
 """
-This module provides the command-line interface: the ``pybls-client`` console script and ``python -m pybls``.
+This module provides the command-line interface: the ``pyusbls-client`` console script and ``python -m pybls``.
 
 A small :class:`_Cli` facade over :class:`~pybls.client.BLS` that
 `python-fire <https://github.com/google/python-fire>`_ turns into subcommands.
@@ -7,8 +7,8 @@ A small :class:`_Cli` facade over :class:`~pybls.client.BLS` that
 output and runs :func:`main`.
 
 Command line:
-    pybls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi.csv
-    pybls-client latest LNS14000000
+    pyusbls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi.csv
+    pyusbls-client latest LNS14000000
 """
 
 from __future__ import annotations  # For postponed evaluation of annotations
@@ -229,7 +229,7 @@ def main() -> None:
     """
     run(
         _Cli,
-        name="pybls-client",
+        name="pyusbls-client",
         logger=_log,
         expected=(ValueError, RuntimeError, requests.RequestException),
         bool_flags=_BOOL_FLAGS,
@@ -254,7 +254,7 @@ def _utf8_pipes() -> None:
 
 def cli() -> None:
     """
-    This function runs the ``pybls-client`` console script (and ``python -m pybls``).
+    This function runs the ``pyusbls-client`` console script (and ``python -m pybls``).
 
     The console-script wrapper passes the entry point's return value to
     ``sys.exit``; this returns ``None``, so a successful command exits 0

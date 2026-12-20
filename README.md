@@ -1,12 +1,12 @@
-# pybls-client
+# pyusbls-client
 *This project is independent and not affiliated with or endorsed by the U.S. Bureau of Labor Statistics (BLS).*
 *It was built to make research data extraction from the U.S. Bureau of Labor Statistics (BLS) less burdensome and more reproducible: every request is rate-limited and logged.*
 
-[![PyPI](https://img.shields.io/pypi/v/pybls-client.svg)](https://pypi.org/project/pybls-client/)
-[![Downloads](https://static.pepy.tech/badge/pybls-client/month)](https://pepy.tech/projects/pybls-client)
-[![GitHub release](https://img.shields.io/github/v/release/hmorao95/pybls-client)](https://github.com/hmorao95/pybls-client/releases)
-[![CI](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/ci.yml)
-[![Docs](https://github.com/hmorao95/pybls-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pybls-client/actions/workflows/docs.yml)
+[![CI](https://github.com/hmorao95/pyusbls-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyusbls-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/pyusbls-client/actions/workflows/docs.yml/badge.svg)](https://github.com/hmorao95/pyusbls-client/actions/workflows/docs.yml)
+[![PyPI](https://img.shields.io/pypi/v/pyusbls-client.svg)](https://pypi.org/project/pyusbls-client/)
+[![GitHub release](https://img.shields.io/github/v/release/hmorao95/pyusbls-client)](https://github.com/hmorao95/pyusbls-client/releases)
+[![Downloads](https://static.pepy.tech/badge/pyusbls-client/month)](https://pepy.tech/projects/pyusbls-client)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -45,19 +45,34 @@ own codes (`M01`, `M13`, `Q05`, ...). This wrapper handles that for you:
 Install it from PyPI (Python 3.12 or newer). A key is optional.
 
 ```bash
-uv add pybls-client        # or: pip install pybls-client
-uv add "pybls-client[polars]"        # polars output; or: pip install "pybls-client[polars]"
+pip install pyusbls-client      # or: uv add pyusbls-client
 ```
 
-The import name is `pybls` and the command is `pybls-client`.
+For polars output, install the `polars` extra:
+
+```bash
+pip install "pyusbls-client[polars]"      # or: uv add "pyusbls-client[polars]"
+```
+
+The import name is `pybls` and the command is `pyusbls-client`.
+
+To work on the code instead, you need [git](https://git-scm.com/downloads) and
+[uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/hmorao95/pyusbls-client.git
+cd pyusbls-client
+uv sync
+```
+
 In a uv project, run it with `uv run` (with pip, drop that prefix):
 
 ```bash
 # CPI-U (all items, not seasonally adjusted) and the unemployment rate, 2015-today
-uv run pybls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi_unrate.csv
+uv run pyusbls-client data CUUR0000SA0,LNS14000000 --start 2015 --out cpi_unrate.csv
 
 # The latest observation of each
-uv run pybls-client latest CUUR0000SA0,LNS14000000
+uv run pyusbls-client latest CUUR0000SA0,LNS14000000
 ```
 
 A bare output filename is written into an `outputs/` folder in the current
@@ -220,13 +235,13 @@ process using both can send up to two requests per 0.2 s.
 ## Command line
 
 ```bash
-uv run pybls-client data CUUR0000SA0,LNS14000000 --start 2015
-uv run pybls-client data CUUR0000SA0 --start 2000 --end 2025 --tidy --out cpi.parquet
-uv run pybls-client data CUUR0000SA0 --start 2020 --calculations --annual-average   # key
-uv run pybls-client latest CUUR0000SA0,LNS14000000
-uv run pybls-client catalog CUUR0000SA0                                           # key
-uv run pybls-client surveys
-uv run pybls-client update-csv labour.csv LNS14000000,CES0000000001 --start 2000
+uv run pyusbls-client data CUUR0000SA0,LNS14000000 --start 2015
+uv run pyusbls-client data CUUR0000SA0 --start 2000 --end 2025 --tidy --out cpi.parquet
+uv run pyusbls-client data CUUR0000SA0 --start 2020 --calculations --annual-average   # key
+uv run pyusbls-client latest CUUR0000SA0,LNS14000000
+uv run pyusbls-client catalog CUUR0000SA0                                           # key
+uv run pyusbls-client surveys
+uv run pyusbls-client update-csv labour.csv LNS14000000,CES0000000001 --start 2000
 ```
 
 Several series ids are separated by `,`. `--out` picks the format from the
@@ -242,8 +257,8 @@ shows warnings (including BLS's messages) on stderr; raise the detail or keep
 a full log:
 
 ```bash
-uv run pybls-client --log-level INFO data CUUR0000SA0
-uv run pybls-client --log-file run.log data CUUR0000SA0 --start 2000
+uv run pyusbls-client --log-level INFO data CUUR0000SA0
+uv run pyusbls-client --log-file run.log data CUUR0000SA0 --start 2000
 ```
 
 ## Layout
@@ -261,7 +276,7 @@ src/pybls/
   __main__.py          Run the command-line interface as `python -m pybls`.
   arguments.py         Checking and splitting the arguments of a query: series
                        ids and years (no HTTP).
-  cli.py               Command-line interface: the `pybls-client` console
+  cli.py               Command-line interface: the `pyusbls-client` console
                        script and `python -m pybls`.
   client.py            Client for the U.S. Bureau of Labor Statistics (BLS)
                        Public Data API.
@@ -315,16 +330,30 @@ uv run pytest
 uv run --group docs sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-pybls-client requires Python 3.12 or newer. In a clone, `uv sync` uses Python 3.12,
+pyusbls-client requires Python 3.12 or newer. In a clone, `uv sync` uses Python 3.12,
 set in `.python-version` (uv downloads it if needed). CI runs the checks on
-3.12.
+3.12 and the tests on 3.12 and 3.13.
+
+## Documentation
+
+A Sphinx documentation site lives under `docs/`: installation, a usage guide,
+the package layout, the API reference generated from the docstrings and the
+changelog. CI builds it on every push and pull request
+([Docs workflow](https://github.com/hmorao95/pyusbls-client/actions/workflows/docs.yml),
+warnings are errors) and publishes it to
+<https://hmorao95.github.io/pyusbls-client/> from `main`. To build it locally:
+
+```bash
+uv sync --group docs
+uv run sphinx-build -W --keep-going -b html docs docs/_build/html
+```
 
 ## Citation
 
 If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *pybls-client* (v0.1.0) [Software].
-> https://github.com/hmorao95/pybls-client
+> Morão, H. (2026). *pyusbls-client* (v0.1.0) [Software].
+> https://github.com/hmorao95/pyusbls-client
 
 Please also cite the data: U.S. Bureau of Labor Statistics, with the series
 ids and the date you retrieved them; see "Data and terms".
@@ -341,11 +370,11 @@ Data: U.S. Bureau of Labor Statistics (BLS), through the
   please cite BLS as the source. The BLS emblem and
   logo may not be used.
 - The API's [terms of service](https://www.bls.gov/developers/termsOfService.htm)
-  (read 5 December 2026) ask users to cite the date the data were retrieved,
-  and to state: "BLS.gov cannot vouch for the data or analyses derived from
-  these data after the data have been retrieved from BLS.gov." Content must
-  not be modified, and BLS.gov must still be cited as the source. BLS may
-  block users who exceed or circumvent its limits.
+  (last modified 30 August 2023, read 5 December 2026) ask users to cite the
+  date the data were retrieved, and to state: "BLS.gov cannot vouch for the
+  data or analyses derived from these data after the data have been retrieved
+  from BLS.gov." Content must not be modified, and BLS.gov must still be cited
+  as the source. BLS may block users who exceed or circumvent its limits.
 
 A credit line could read: *Source: U.S. Bureau of Labor Statistics, series
 CUUR0000SA0, retrieved 5 December 2026 from the BLS Public Data API. BLS.gov

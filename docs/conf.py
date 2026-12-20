@@ -1,15 +1,15 @@
-"""This module configures Sphinx for the pybls-client documentation site."""
+"""This module configures Sphinx for the pyusbls-client documentation site."""
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
 from importlib import metadata  # For the installed package version
 
-project = "pybls-client"
+project = "pyusbls-client"
 author = "Hugo Morão"
 copyright = "2026, Hugo Morão"  # noqa: A001 - Sphinx requires this global name
 
 try:
-    release = metadata.version("pybls-client")
+    release = metadata.version("pyusbls-client")
 except metadata.PackageNotFoundError:  # pragma: no cover - not installed
     release = "0.0.0"
 version = release
@@ -38,8 +38,8 @@ intersphinx_mapping = {
 }
 
 html_theme = "pydata_sphinx_theme"
-html_title = "pybls-client"
+html_title = "pyusbls-client"
 html_theme_options = {
-    "github_url": "https://github.com/hmorao95/pybls-client",
+    "github_url": "https://github.com/hmorao95/pyusbls-client",
     "navigation_with_keys": True,
 }

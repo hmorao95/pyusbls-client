@@ -76,7 +76,7 @@ def test_main_error_exits_1(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """This function checks that an expected error prints a short message and exits with code 1."""
-    monkeypatch.setattr(sys, "argv", ["pybls-client", "data", "A1", "--calculations"])
+    monkeypatch.setattr(sys, "argv", ["pyusbls-client", "data", "A1", "--calculations"])
     with pytest.raises(SystemExit) as info:
         cli_module.main()
     assert info.value.code == 1
@@ -92,7 +92,7 @@ def test_main_tidy_flag(
     monkeypatch.setattr(
         sys,
         "argv",
-        ["pybls-client", "data", "A1", "--tidy", "--start", "2020", "--end", "2020"],
+        ["pyusbls-client", "data", "A1", "--tidy", "--start", "2020", "--end", "2020"],
     )
     cli_module.main()
     assert "frequency" in capsys.readouterr().out

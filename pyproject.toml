@@ -1,5 +1,5 @@
 [project]
-name = "pybls-client"
+name = "pyusbls-client"
 version = "0.1.0"
 description = "Python wrapper for the U.S. Bureau of Labor Statistics (BLS) Public Data API: many series over many years in chunked, quota-counted queries, with dates from BLS period codes, footnotes, net and percent changes, catalog metadata, incremental CSV updates and a CLI, as pandas or polars DataFrames."
 readme = "README.md"
@@ -28,16 +28,16 @@ dependencies = [
 polars = ["polars>=1.0"]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/pybls-client"
-Repository = "https://github.com/hmorao95/pybls-client"
-Changelog = "https://github.com/hmorao95/pybls-client/blob/main/CHANGELOG.md"
-Issues = "https://github.com/hmorao95/pybls-client/issues"
+Homepage = "https://github.com/hmorao95/pyusbls-client"
+Repository = "https://github.com/hmorao95/pyusbls-client"
+Changelog = "https://github.com/hmorao95/pyusbls-client/blob/main/CHANGELOG.md"
+Issues = "https://github.com/hmorao95/pyusbls-client/issues"
 "Data source" = "https://www.bls.gov/developers/"
 
 [project.scripts]
 # cli(), not main() directly: the console-script wrapper passes the entry
 # point's return value to sys.exit; cli() returns None and sets UTF-8 pipes.
-pybls-client = "pybls.cli:cli"
+pyusbls-client = "pybls.cli:cli"
 
 [dependency-groups]
 dev = [

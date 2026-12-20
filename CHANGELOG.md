@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
+The first release on PyPI (`pip install pyusbls-client`).
+
 ### Changed
 
+- The first release on PyPI, published as `pyusbls-client` because PyPI
+  refused `pybls-client` as too similar to the existing `pybls`: the
+  distribution, the repository (hmorao95/pyusbls-client), the console script
+  and the User-Agent are renamed from `pybls-client` to `pyusbls-client`; the
+  import name `pybls` is unchanged. Publishing a GitHub release now builds the
+  package and uploads it to PyPI as `pyusbls-client` (Trusted Publishing, from
+  the release tag only, after checking that the tag and the package versions
+  agree); there is no manual trigger. The docs are published to
+  <https://hmorao95.github.io/pyusbls-client/> from `main`, instead of only
+  being built in CI. The README installs with `pip install pyusbls-client`,
+  shows the clone-and-`uv sync` steps for working on the code, puts the CI
+  and Docs badges first, gains a Documentation section and gives the version
+  date of the API's terms of service (last modified 30 August 2023).
 - `update_csv` now runs on wrapkit's shared update,
   `wrapkit.incremental.update_frame`, instead of chaining its steps here. What
   it adds, keeps and returns is unchanged, and so are the look-back window,
@@ -37,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   constructor, methods, return values, errors and their messages, the key's
   handling (read from `BLS_API_KEY`, sent only in the POST body), `repr`,
   the limits and the CLI are unchanged. Small differences:
-  - the User-Agent names the installed version (`pybls-client/0.1.0`; it
+  - the User-Agent names the installed version (`pyusbls-client/0.1.0`; it
     said `0.1`), and it is added to each request instead of being stored in
     the headers of the session the client creates;
   - a session passed in keeps its own User-Agent, as before, but one that
@@ -62,9 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   workbook under it.
 - Code moved to the standard wrapper layout: `core.py` is split into `client.py` (`BLS`, the limits and caps), `exceptions.py` (`BLSError`), `arguments.py` (series ids and years), `parsing.py` (period codes and frames), `incremental.py` (`update_csv` helpers) and `cli.py` (the Fire CLI). The console script now targets `pybls.cli:cli`, and `pybls.__version__` gives the version. Public imports from `pybls` and the `pybls-client` command are unchanged.
 - Renamed to `pybls-client` (was `pybls-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
-- Published to PyPI as `pybls-client`; wrapkit now comes from PyPI.
+- wrapkit now comes from PyPI.
 - Python 3.12 is the minimum supported version (3.10 reached end of life in
-  October 2026). CI runs on 3.12.
+  October 2026).
 - Lock refreshed; soupsieve 4.x (security fixes).
 - Maintenance: pre-commit hooks are pinned to commit SHAs and also check
   `pyproject.toml`, `uv.lock` and the GitHub workflows; `.editorconfig`, a
@@ -108,4 +125,5 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   ones prints its traceback masked and exits 1, instead of reaching
   Python's own handler, which printed it unmasked.
 
-[Unreleased]: https://github.com/hmorao95/pybls-client/commits/main
+[Unreleased]: https://github.com/hmorao95/pyusbls-client/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hmorao95/pyusbls-client/releases/tag/v0.1.0

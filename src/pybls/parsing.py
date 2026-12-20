@@ -228,4 +228,4 @@ def _finish(
         pd.DataFrame | pl.DataFrame: The result.
     """
     out = _to_tidy(frame) if tidy else frame.drop(columns="_latest")
-    return _to_polars(out, "pybls-client") if as_polars else out
+    return _to_polars(out, "pyusbls-client") if as_polars else out
