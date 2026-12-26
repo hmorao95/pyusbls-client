@@ -197,8 +197,14 @@ rows.
 - **Earlier years.** The look-back stops at the first year stored in the file.
   Pass an earlier `start` once, from Python, for more. The command line uses
   `--start` only while the file is missing or holds no rows.
-- **The whole file again.** `lookback_years=100` (`--lookback-years 100`)
+- **The whole file again.** `lookback_years=200` (`--lookback-years 200`)
   re-fetches every year from the first one stored.
+- **Productivity and cost series.** Five years are not enough for series such as
+  `PRS85006093` (output per hour). Every few years BLS moves their index to a new
+  base year (the last one was 2017=100, since December 2023), and it also revises
+  them back to 1947 at times. A later run then leaves the older rows on the old
+  base, with a jump where the two meet. BLS's answer does not name the base, so
+  the client cannot notice. Re-fetch the whole file after such a release.
 
 ## Downloads and memory
 
@@ -314,8 +320,8 @@ src/pybls/
   client.py            Client for the U.S. Bureau of Labor Statistics (BLS)
                        Public Data API.
   exceptions.py        Exceptions raised by `pybls`.
-  incremental.py       Incremental CSV updates: the last stored date and
-                       matching text dtypes (no HTTP).
+  incremental.py       Incremental CSV updates: the series and dates a CSV
+                       holds (no HTTP).
   parsing.py           Reading BLS answers: period codes, footnotes,
                        observations and the frames (no HTTP).
 tests/

@@ -202,7 +202,7 @@ class _Cli:
             start (str | None): First year on the initial run (while the CSV
                 is missing, empty or holds no rows); ignored later.
             lookback_years (int): Years re-fetched on later runs, not before
-                the CSV's first year; 100 re-fetches the whole CSV.
+                the CSV's first year; 200 re-fetches the whole CSV.
             calculations (bool): Add net and percent changes (needs a key).
             tidy (bool): Keep the CSV in the tidy long shape.
 

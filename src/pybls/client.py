@@ -1125,6 +1125,11 @@ class BLS(BaseClient):
         columns (the other shape, other calculations) raises
         ``wrapkit.incremental.SchemaChangeError``.
 
+        Productivity and cost series need the whole file again
+        (``lookback_years=200``) after BLS moves their index to a new base year
+        or revises them back to 1947. The rows before the look-back would stay
+        on the old base, and BLS's answer does not name the base.
+
         Args:
             path (str | Path): CSV to create or update in place.
             series (object): Series ids.

@@ -23,7 +23,7 @@ Layout:
   - `exceptions.py`: `BLSError` (and wrapkit's `QuotaExhausted`, re-exported).
   - `arguments.py`: series ids, years and the per-query chunks.
   - `parsing.py`: period codes, footnotes, observations and the frames.
-  - `incremental.py`: the last stored date and text dtypes for `update_csv`.
+  - `incremental.py`: the series and dates a CSV holds, for `update_csv`.
   - `cli.py`: the Fire CLI, `main()` and `cli()`, the console-script entry
     point (`pyusbls-client = "pybls.cli:cli"`).
   - `__main__.py` enables `python -m pybls`.
@@ -86,6 +86,9 @@ the requirement here.
 - BLS writes `-` for a value it did not publish (October 2025 CPI, after the
   lapse in appropriations), with an explanatory footnote: the value is NaN
   and the row is kept.
+- `update_csv` re-reads five years, which covers the yearly revision of
+  seasonally adjusted data but not a new base year of the productivity and cost
+  indexes. The answer has no unit or base, so this is documented, not detected.
 - Annual figures (`M13`, `Q05`, `S03`) are dated 1 January with frequency
   `annual_average`, so they never collide with the first period of a year. The
   label is wrong for flows: BLS calls the figure only "Annual", and it is the

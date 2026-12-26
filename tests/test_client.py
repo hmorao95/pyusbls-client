@@ -842,7 +842,7 @@ def test_update_csv_adds_nothing_before_the_file(
     client.update_csv(path, "A1", start=start)
     written = path.read_bytes()
     first = str(start or 2022)
-    for lookback in (5, 100):
+    for lookback in (5, 200):
         assert client.update_csv(path, "A1", lookback_years=lookback).empty
         assert _years_sent(session)[-1] == (["A1"], first, "2024")
     assert path.read_bytes() == written
@@ -861,7 +861,7 @@ def test_update_csv_completes_an_old_file(
     client.update_csv(path, "B2", start=2020)  # as earlier versions stored it
     client.update_csv(path, "A1,B2")
     assert path.read_bytes() != whole.read_bytes()
-    client.update_csv(path, "A1,B2", lookback_years=100)
+    client.update_csv(path, "A1,B2", lookback_years=200)
     assert path.read_bytes() == whole.read_bytes()
 
 
