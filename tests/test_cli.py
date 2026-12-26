@@ -4,13 +4,16 @@ from __future__ import annotations  # For postponed evaluation of annotations
 
 import sys  # For the command-line arguments and streams
 from pathlib import Path  # For the temporary output paths
-from typing import TYPE_CHECKING  # For the type-checking-only import block
+from typing import TYPE_CHECKING, Any  # For type hints
 
 import fire  # For driving the CLI facade
 import pandas as pd  # For reading back a CSV
 import pytest  # For fixtures, monkeypatching and raises
 
-from pybls import arguments  # For fixing the current year
+from pybls import (
+    arguments,  # For fixing the current year
+    parsing,  # For the columns of an extract
+)
 from pybls import cli as cli_module  # For the CLI facade and entry points
 from pybls import client as client_module  # For the API base URL
 from tests.fakes import (
@@ -18,6 +21,7 @@ from tests.fakes import (
     _echo,  # For an answer that echoes the request
     _FakeSession,  # For the fake session
     _fixture,  # For loading the fixtures
+    _ok,  # For a successful answer
     _Resp,  # For canned responses
 )
 
@@ -85,6 +89,49 @@ def test_cli_update_csv_same_command_twice(
         "A1": 2001,
         "B2": 2001,
     }
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_cli_prints_values_in_full(cli_session: _FakeSession, *, tidy: bool) -> None:
+    """This function checks that a large value beside small ones is printed with all its digits."""
+    values = {"A1": "157300476", "B2": "337.196", "C3": "-0.05", "D4": "-"}
+
+    def answer(body: dict[str, Any]) -> _Resp:
+        row = {"year": "2026", "period": "M06", "periodName": "June"}
+        return _Resp(
+            200,
+            _ok(
+                [
+                    {"seriesID": s, "data": [{**row, "value": values[s]}]}
+                    for s in body["seriesid"]
+                ]
+            ),
+        )
+
+    cli_session.responder = answer
+    command = ["data", "A1,B2,C3,D4", "--start", "2026", "--end", "2026"]
+    text = fire.Fire(cli_module._Cli, command=[*command, *["--tidy"] * tidy])
+    for value in ("157300476.0", "337.196", "-0.05", "NaN"):
+        assert value in text.split()
+
+
+@pytest.mark.parametrize("header", ["", ",".join(parsing._DATA_COLUMNS) + "\n"])
+def test_cli_update_csv_start_on_a_file_without_rows(
+    header: str,
+    cli_session: _FakeSession,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """This function checks that --start counts while the file holds no rows, then no longer."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    target = tmp_path / "up.csv"
+    target.write_text(header, "utf-8")
+    command = ["update-csv", str(target), "A1", "--start"]
+    fire.Fire(cli_module._Cli, command=[*command, "2001"])
+    assert pd.read_csv(target)["year"].min() == 2001
+    cli_session.bodies.clear()
+    fire.Fire(cli_module._Cli, command=[*command, "1990"])
+    assert cli_session.bodies[0]["startyear"] == "2020"
 
 
 def test_cli_catalog_needs_key(cli_session: _FakeSession) -> None:

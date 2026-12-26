@@ -37,6 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   `QuotaExhausted` and returned nothing. It now raises `QuotaExhausted` before
   the first query and gives both numbers.
 
+- `update-csv --start` was ignored when the file existed without rows (empty, or
+  with a header only), so the first run stored three years. It now counts until
+  the file holds rows.
+- The command line printed large values rounded when they stood in a column with
+  small ones: an employment of 157,300,476 came out as `1.573005e+08`. Every
+  digit is now printed. Files written with `--out` were always exact; text copied
+  or redirected from the screen is not.
+
 ### Changed
 
 - `lookback_years` no longer reaches back before the first year stored in the
