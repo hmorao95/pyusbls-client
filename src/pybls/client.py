@@ -6,7 +6,7 @@ productivity and more) through the Public Data API rooted at
 ``https://api.bls.gov/publicAPI/v2/``. Data come from one endpoint,
 ``timeseries/data/``, which takes a JSON POST with a list of series ids, a
 start year and an end year, plus optional flags for catalog metadata, net and
-percent changes and annual averages (those three need a registration key).
+percent changes and annual figures (those three need a registration key).
 
 The API caps every query: without a key (version 1 limits) 25 series and
 10 years per query and 25 queries a day; with a free key (``BLS_API_KEY``)
@@ -16,7 +16,7 @@ seconds. :class:`BLS` hides that behind a small, typed client:
   * :meth:`BLS.get_data` fetches any number of series over any span of years,
     splitting the request into chunks of the per-query series and year caps
     (each chunk is one counted query) and returning one frame with a ``date``
-    parsed from the BLS period code (``M01``-``M12``, ``M13`` annual average,
+    parsed from the BLS period code (``M01``-``M12``, ``M13`` annual figure,
     ``Q01``-``Q05``, ``S01``-``S03``, ``A01``) and the footnotes kept;
   * :meth:`BLS.latest` returns the latest observation of each series;
   * :meth:`BLS.catalog` returns the series' catalog metadata (keyed only);
@@ -44,8 +44,10 @@ Example:
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import contextlib  # For trying a snapshot's other split of a request
 import os  # For the BLS_API_KEY environment variable
 import re  # For recognising the API's quota messages
+import time  # For counting the queries of the last 24 hours
 from pathlib import Path  # For the output file paths
 from typing import TYPE_CHECKING, Any, Literal, overload, override  # For type hints
 
@@ -62,16 +64,16 @@ from wrapkit.incremental import (
 )
 from wrapkit.io import write_frame  # For the CSV/Excel/Parquet/JSON writers
 from wrapkit.log import RedactFilter, package_logger  # For key redaction and the logger
+from wrapkit.snapshot import SnapshotMiss  # For a query a replayed snapshot lacks
 
 from pybls.arguments import (
-    _chunks,  # For batching series ids
+    _queries,  # For splitting a request into queries
     _series_ids,  # For splitting series ids
     _span,  # For the requested year span
     _this_year,  # For the current year
-    _year_spans,  # For the year windows of a request
 )
 from pybls.exceptions import BLSError  # For the API error type
-from pybls.incremental import _last_date  # For the last stored date
+from pybls.incremental import _held  # For the series and dates a CSV holds
 from pybls.parsing import (
     _CALCULATIONS,  # For the calculation columns
     _TIDY_DIMS,  # For the tidy dimension columns
@@ -88,6 +90,8 @@ if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl  # For the polars return type
     import requests  # For the session and response types
+
+    from pybls.incremental import _Held  # For the type of what a CSV holds
 
 
 # Package name, also the logger name.
@@ -129,6 +133,10 @@ MAX_YEARS_KEYED = 20
 # hold keyed queries to the keyless count of 25).
 _HOST = "api.bls.gov"
 _HOST_KEYED = "api.bls.gov-keyed"
+
+# A generous time for one query, in seconds, for telling which of the queries
+# counted now leave the last 24 hours while a call runs.
+_QUERY_TIME = 5.0
 
 # Environment variable holding the registration key.
 _ENV_KEY = "BLS_API_KEY"
@@ -516,15 +524,60 @@ class BLS(BaseClient):
         """
         This method refuses a feature that needs a registration key when there is none.
 
+        A replayed snapshot needs no key: nothing is sent.
+
         Args:
             feature (str): The feature, for the message.
 
         Raises:
             ValueError: If the client has no key.
         """
-        if not self.keyed:
+        if not self.keyed and not self._replaying:
             msg = f"{feature} needs a registration key: set {_ENV_KEY} (free, https://data.bls.gov/registrationEngine/)."
             raise ValueError(msg)
+
+    def _need_quota(self, needed: int) -> None:
+        """
+        This method refuses a call that the daily quota cannot complete, before it sends anything.
+
+        The answers of a call that stops half way are lost, so sending the
+        queries that are left would only use them up. Queries that leave the
+        last 24 hours while the call runs do not count: a job that runs at the
+        same hour every day may use more than half of the quota.
+
+        Args:
+            needed (int): The queries of the call.
+
+        Raises:
+            QuotaExhausted: If more queries are needed than a day allows, or
+                than are left of the last 24 hours. With none left, the
+                throttle raises its own error at the first query.
+        """
+        allowed = self.limit.per_day
+        if self._replaying or allowed is None:
+            return
+        # wrapkit has no public count of the queries sent; without this one only
+        # the daily limit is compared here, and the throttle counts the rest.
+        times = getattr(getattr(self._throttle, "_ledger", None), "times", ())
+        now, day = time.time(), 86400.0
+        done = now + needed * _QUERY_TIME
+        sent = sorted(t for t in times if t + day > done)
+        left = allowed - len(sent)
+        if needed > allowed:
+            room = f"{allowed} are allowed in 24 hours"
+            advice = "Ask for fewer series or years."
+        elif 0 < left < needed:
+            room = f"{left} are left of the {allowed} allowed in 24 hours"
+            hours = (sent[needed - left - 1] + day - now) / 3600
+            advice = f"Ask for fewer series or years, or again in {hours:.1f} h."
+        else:
+            return
+        hint = "" if self.keyed else f" {_KEY_HINT}"
+        msg = (
+            f"{needed} queries are needed and {room}. {advice}{hint} "
+            f"(0 of {needed} queries of this call were sent.)"
+        )
+        raise QuotaExhausted(msg)
 
     # ------------------------------------------------------------------ #
     # Data
@@ -535,6 +588,7 @@ class BLS(BaseClient):
         start: object = None,
         end: object = None,
         *,
+        starts: Mapping[str, int] | None = None,
         calculations: bool = False,
         annual_average: bool = False,
         catalog: bool = False,
@@ -546,16 +600,17 @@ class BLS(BaseClient):
             series (object): Series ids.
             start (object): First year.
             end (object): Last year.
+            starts (Mapping[str, int] | None): First year of single series,
+                instead of ``start``.
             calculations (bool): Ask for net and percent changes.
-            annual_average (bool): Ask for annual averages.
+            annual_average (bool): Ask for annual figures.
             catalog (bool): Ask for catalog metadata (kept in memory).
 
         Returns:
             pd.DataFrame: From :func:`_data_frame`.
 
         Raises:
-            QuotaExhausted: If the daily quota runs out; the message says how
-                many queries were sent.
+            SnapshotMiss: If a replayed snapshot does not hold the request.
         """
         ids = _series_ids(series)
         if calculations:
@@ -564,20 +619,60 @@ class BLS(BaseClient):
             self._need_key("annual_average")
         if catalog:
             self._need_key("catalog")
-        first, last = _span(start, end)
+        # The series by the years asked for: one group unless ``starts`` is given.
+        windows: dict[tuple[int, int], list[str]] = {}
+        for sid in ids:
+            window = _span((starts or {}).get(sid, start), end)
+            windows.setdefault(window, []).append(sid)
         flags = {
             "catalog": catalog,
             "calculations": calculations,
             "annualaverage": annual_average,
         }
-        jobs = [
-            (chunk, span)
-            for chunk in _chunks(ids, self.max_series)
-            for span in _year_spans(first, last, self.max_years)
-        ]
+        jobs = _queries(windows, self.max_series, self.max_years)
         _log.info(
-            "BLS data: %d series, %d-%d, %d queries", len(ids), first, last, len(jobs)
+            "BLS data: %d series, %d-%d, %d queries",
+            len(ids),
+            min(first for first, _ in windows),
+            max(last for _, last in windows),
+            len(jobs),
         )
+        self._need_quota(len(jobs))
+        try:
+            return _data_frame(self._answers(jobs, flags))
+        except SnapshotMiss:
+            # Raised by a replay only. A snapshot recorded with a key holds the
+            # request in larger queries than a client without one asks for, and
+            # the other way round: try the other caps before giving up.
+            caps = (
+                (MAX_SERIES, MAX_YEARS)
+                if self.keyed
+                else (MAX_SERIES_KEYED, MAX_YEARS_KEYED)
+            )
+            with contextlib.suppress(SnapshotMiss):
+                return _data_frame(self._answers(_queries(windows, *caps), flags))
+            raise
+
+    def _answers(
+        self, jobs: list[tuple[list[str], tuple[int, int]]], flags: Mapping[str, bool]
+    ) -> list[dict[str, Any]]:
+        """
+        This method sends queries one after another and returns their observations.
+
+        Catalog metadata in the answers is kept in memory.
+
+        Args:
+            jobs (list[tuple[list[str], tuple[int, int]]]): The series and the
+                first and last year of each query.
+            flags (Mapping[str, bool]): The optional fields of the query.
+
+        Returns:
+            list[dict[str, Any]]: From :func:`_observation_rows`.
+
+        Raises:
+            QuotaExhausted: If the daily quota runs out; the message says how
+                many queries were sent.
+        """
         rows: list[dict[str, Any]] = []
         for done, (chunk, (y0, y1)) in enumerate(jobs):
             body: dict[str, Any] = {
@@ -596,7 +691,7 @@ class BLS(BaseClient):
                 if isinstance(item.get("catalog"), dict):
                     self._catalog[str(item.get("seriesID"))] = item["catalog"]
                 rows.extend(_observation_rows(item))
-        return _data_frame(rows)
+        return rows
 
     def _pandas(self, series: object, options: Mapping[str, Any]) -> pd.DataFrame:
         """
@@ -672,8 +767,11 @@ class BLS(BaseClient):
             calculations (bool): Add net and percent changes over 1, 3, 6 and
                 12 months (``net_change_1`` ... ``pct_change_12``), where BLS
                 computes them. Needs a key.
-            annual_average (bool): Add annual averages (period ``M13``, ``Q05``
-                or ``S03``, frequency ``annual_average``). Needs a key.
+            annual_average (bool): Add BLS's annual figures (period ``M13``,
+                ``Q05`` or ``S03``, frequency ``annual_average``). They are
+                averages for prices, rates and job openings, but totals of the
+                year for flows such as hires, separations and new work
+                stoppages; BLS does not say which. Needs a key.
             catalog (bool): Also fetch the series' catalog metadata in the
                 same queries, for :meth:`catalog`. Needs a key.
             tidy (bool): Return the tidy shape shared with the sibling
@@ -947,6 +1045,101 @@ class BLS(BaseClient):
         _log.info("%d new/revised observations versus the existing extract", len(new))
         return new
 
+    @staticmethod
+    def _starts(
+        path: Path, held: _Held, ids: list[str], lookback_years: int
+    ) -> dict[str, int]:
+        """
+        This method returns the year an update re-fetches each series from.
+
+        Args:
+            path (Path): The CSV to update, for the log.
+            held (_Held): What it holds.
+            ids (list[str]): The series asked for.
+            lookback_years (int): Years re-fetched, the last stored one
+                included.
+
+        Returns:
+            dict[str, int]: The start of the look-back for a series the CSV
+            holds, but not before its first year; that first year for the
+            others.
+        """
+        first = held.first.year
+        back = max(first, held.last.year - max(1, int(lookback_years)) + 1)
+        added = [sid for sid in ids if sid not in held.series]
+        if added:
+            _log.info(
+                "%s holds no rows of %s yet: fetching from %d",
+                path,
+                ", ".join(added),
+                first,
+            )
+        return {sid: back if sid in held.series else first for sid in ids}
+
+    def _warn_absent(
+        self, path: Path, held: _Held, fresh: pd.DataFrame, options: Mapping[str, Any]
+    ) -> None:
+        """
+        This method warns of series that neither a CSV nor BLS's answer has rows of.
+
+        Every update asks for them from the CSV's first year, which can use up
+        a small daily quota without a result.
+
+        Args:
+            path (Path): The CSV to update.
+            held (_Held): What it holds.
+            fresh (pd.DataFrame): The rows fetched.
+            options (Mapping[str, Any]): The :meth:`get_data` arguments they
+                were fetched with, ``starts`` included.
+        """
+        known = held.series.union(fresh["series_id"])
+        absent = [sid for sid in options["starts"] if sid not in known]
+        if not absent:
+            return
+        years = _span(held.first.year, options.get("end"))
+        _log.warning(
+            "BLS has no data for %s from %d to %d, and %s holds none: every run "
+            "asks for these years again, in up to %d of the %s queries of a day. "
+            "Leave it out of the series.",
+            ", ".join(absent),
+            *years,
+            path,
+            len(_queries({years: absent}, self.max_series, self.max_years)),
+            self.limit.per_day,
+        )
+
+    def _annual_history(
+        self, fresh: pd.DataFrame, held: _Held, options: Mapping[str, Any]
+    ) -> pd.DataFrame:
+        """
+        This method completes the series whose annual figures are new to a CSV.
+
+        When ``annual_average`` is asked for later than the rest, the look-back
+        brings the annual figures of its own years only. The years before it
+        are fetched once for the series that have such figures.
+
+        Args:
+            fresh (pd.DataFrame): The rows of the look-back.
+            held (_Held): What the CSV holds.
+            options (Mapping[str, Any]): The :meth:`get_data` arguments the
+                look-back was fetched with, ``starts`` included.
+
+        Returns:
+            pd.DataFrame: ``fresh``, with the earlier years of those series.
+        """
+        annual = fresh.loc[fresh["frequency"] == "annual_average", "series_id"]
+        late = sorted(held.series.intersection(annual) - held.annual)
+        first = held.first.year
+        if not late or options["starts"][late[0]] == first:
+            return fresh
+        before = options["starts"][late[0]] - 1
+        years = {"starts": None, "start": first, "end": before}
+        early = self._pandas(late, {**options, **years})
+        if early.empty:
+            return fresh
+        keys, _ = self._keys(fresh, tidy=bool(options.get("tidy")))
+        return pd.concat([fresh, early]).sort_values(keys, ignore_index=True)
+
     def update_csv(
         self,
         path: str | Path,
@@ -962,33 +1155,49 @@ class BLS(BaseClient):
         years up to the last stored date of the series that lags most (BLS
         revises seasonally adjusted data for up to five years each year), so
         a five-year look-back is one query per series chunk with or without a
-        key. New rows are appended, changed values and footnotes overwrite
-        stale ones, and stored history is kept. Use the same series and
-        options on every run. The update is wrapkit's ``update_frame``: rows
-        are sorted by the key (``year`` as a number), the file has the same
-        bytes on every run, and a stored file with other columns (the other
-        shape, other calculations) raises
+        key. They do not go back before the first year stored. A series the
+        file does not hold yet is fetched from that year (on every run, with a
+        warning, while BLS has no data for it), and so are annual figures that
+        are asked for later than the rest. New rows are appended,
+        changed values and footnotes overwrite stale ones, and stored history
+        is kept. Use the same options on every run. The update is wrapkit's
+        ``update_frame``: rows are sorted by the key (``year`` as a number),
+        the file has the same bytes on every run, and a stored file with other
+        columns (the other shape, other calculations) raises
         ``wrapkit.incremental.SchemaChangeError``.
+
+        Productivity and cost series need the whole file again
+        (``lookback_years=200``) after BLS moves their index to a new base year
+        or revises them back to 1947. The rows before the look-back would stay
+        on the old base, and BLS's answer does not name the base.
 
         Args:
             path (str | Path): CSV to create or update in place.
             series (object): Series ids.
             lookback_years (int): Years re-fetched, counting the year of the
-                last stored date.
+                last stored date; a number longer than the file re-fetches
+                all of it.
             **kwargs (Any): Further :meth:`get_data` arguments (``start``,
                 ``end``, ``tidy``, ``calculations``, ...). An explicit
-                ``start`` overrides the look-back.
+                ``start`` overrides the look-back, for every series; it may
+                lie before the first year stored.
 
         Returns:
             pd.DataFrame: The rows newly added or revised; empty when the file
             was already up to date.
         """
         path = Path(path)
+        ids = _series_ids(series)
         options = dict(kwargs)
         tidy = bool(options.get("tidy"))
-        if options.get("start") is None and (last := _last_date(path)) is not None:
-            options["start"] = last.year - max(1, int(lookback_years)) + 1
-        fresh = self._pandas(series, options)
+        held = _held(path) if options.get("start") is None else None
+        if held is not None:
+            options["starts"] = self._starts(path, held, ids, lookback_years)
+        fresh = self._pandas(ids, options)
+        if held is not None:
+            self._warn_absent(path, held, fresh, options)
+            if options.get("annual_average"):
+                fresh = self._annual_history(fresh, held, options)
         if fresh.empty:
             # Nothing to add; an empty answer may lack the columns, so it is
             # not handed to the update's column check.

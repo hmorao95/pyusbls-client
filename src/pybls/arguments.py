@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING  # For imports needed only by the type checker
 
 if TYPE_CHECKING:
     # Imported only for type checking; these names are used purely in annotations.
-    from collections.abc import Sequence  # For the series list type
+    from collections.abc import Mapping, Sequence  # For the argument types
 
 
 # A series id: upper-case letters, digits, "_", "-" and "#".
@@ -141,3 +141,27 @@ def _year_spans(first: int, last: int, size: int) -> list[tuple[int, int]]:
         list[tuple[int, int]]: ``(first, last)`` of each span, in order.
     """
     return [(y, min(y + size - 1, last)) for y in range(first, last + 1, size)]
+
+
+def _queries(
+    windows: Mapping[tuple[int, int], Sequence[str]], max_series: int, max_years: int
+) -> list[tuple[list[str], tuple[int, int]]]:
+    """
+    This function splits a request into queries under the caps.
+
+    Args:
+        windows (Mapping[tuple[int, int], Sequence[str]]): The series to fetch,
+            by the first and last year asked for.
+        max_series (int): Series per query.
+        max_years (int): Years per query.
+
+    Returns:
+        list[tuple[list[str], tuple[int, int]]]: The series and the first and
+        last year of each query.
+    """
+    return [
+        (chunk, span)
+        for (first, last), ids in windows.items()
+        for chunk in _chunks(ids, max_series)
+        for span in _year_spans(first, last, max_years)
+    ]

@@ -29,13 +29,14 @@ own codes (`M01`, `M13`, `Q05`, ...). This wrapper handles that for you:
   into queries under the caps; each query counts against the daily quota,
   which the client tracks and enforces before sending.
 - Returns one row per observation with a `date` parsed from the period code
-  (annual averages kept apart), the value as a number (`-`, "not published",
+  (annual figures kept apart), the value as a number (`-`, "not published",
   as missing) and the footnotes kept (`P: preliminary`, `R: revised`, ...).
 - With a key: net and percent changes over 1, 3, 6 and 12 months, annual
-  averages and catalog metadata (series title, survey, seasonality, ...).
+  figures and catalog metadata (series title, survey, seasonality, ...).
 - Gives the latest observation of each series, and lists the BLS surveys.
 - Writes CSV, Excel, Parquet or JSON, and keeps a CSV current with new and
-  revised rows (`update_csv`).
+  revised rows (`update_csv`; productivity and cost series need the
+  [whole file again](#files-and-incremental-updates) after a new base year).
 - Returns the tidy long shape shared with its sibling wrappers, and polars
   frames on request. Throttles requests, retries server errors, never
   retries a quota error, and keeps no copy of answers on disk.
@@ -81,7 +82,7 @@ directory. Pass a path with a directory to write elsewhere.
 ### Registration key
 
 Without a key the client uses the keyless limits. A free key raises them
-twentyfold and unlocks calculations, annual averages and catalog data.
+twentyfold and unlocks calculations, annual figures and catalog data.
 Register at <https://data.bls.gov/registrationEngine/> (an email address and a
 CAPTCHA; the key must be renewed once a year) and put it in the environment:
 
@@ -114,7 +115,7 @@ pl_frame = bls.get_data("LNS14000000", start=2020, as_polars=True)
 # The latest observation of each series
 bls.latest(["CUUR0000SA0", "LNS14000000"])
 
-# With a key: changes, annual averages, catalog metadata
+# With a key: changes, annual figures (averages or totals, see below), catalog metadata
 keyed = BLS(api_key="...")  # or BLS_API_KEY
 keyed.get_data("CUUR0000SA0", start=2020, calculations=True, annual_average=True)
 keyed.catalog("CUUR0000SA0")
@@ -128,24 +129,36 @@ bls.surveys("CU")
 
 | column | meaning |
 |---|---|
-| `date` | first day of the period (annual averages: 1 January) |
+| `date` | first day of the period (annual figures: 1 January) |
 | `series_id` | the BLS series id |
-| `frequency` | `monthly`, `quarterly`, `semiannual`, `annual` or `annual_average` |
+| `frequency` | `monthly`, `quarterly`, `semiannual`, `annual` or `annual_average` (not always an average, see below) |
 | `year`, `period`, `period_name` | as BLS gives them (`2025`, `M10`, `October`) |
 | `value` | the value; missing where BLS writes `-` (not published) |
 | `footnotes` | `code: text` pairs joined by `"; "`, such as `P: preliminary` |
 | `net_change_1` ... `pct_change_12` | with `calculations=True` (key) |
 
 Period codes: `M01`-`M12` are months, `Q01`-`Q04` quarters, `S01`-`S02`
-halves and `A01` the year; `M13`, `Q05` and `S03` are annual averages. A code
+halves and `A01` the year; `M13`, `Q05` and `S03` are annual figures. A code
 BLS adds later keeps its row with a missing `date` and `frequency`.
+
+**An `annual_average` is not always an average.** BLS calls `M13`, `Q05` and
+`S03` only "Annual" and does not say how the figure is made. It is the average
+of the months for prices, rates and job openings, but the total of the year for
+flows: hires and separations in the job openings survey
+(`JTU000000000000000HIL`, `JTU000000000000000TSL`) or the work stoppages that
+began in the year (`WSU100`). For the work stoppages in effect (`WSU200`) it is
+neither. This package gives all of them the frequency `annual_average`; the
+value is the one BLS publishes. Compare it with the months before you use it as
+an average.
 
 Without `start` and `end` the last three years are fetched (the API's own
 default). A series BLS does not know adds no rows; BLS's message ("Series
-does not exist ...") is logged as a warning. Calculations, annual averages
-and catalog data need a key: without one the client raises `ValueError`
-instead of letting BLS drop them silently. Some keyless answers still carry
-`M13` annual averages, which then appear with frequency `annual_average`.
+does not exist ...") is logged as a warning. Calculations, annual figures and
+catalog data need a key, by BLS's documentation: without one the client raises
+`ValueError`. From a keyless answer BLS leaves out the calculations and the
+catalog data. In December 2026 it still sent the annual figures to a keyless
+query that asked for them; the client follows the documentation and does not
+ask.
 
 `tidy=True` gives the long shape the sibling wrappers share: `date`,
 `series_id`, `frequency`, `value` and `unit`, plus `footnotes` (BLS's terms
@@ -173,9 +186,32 @@ per 25 series without a key (50 with one). Rows are matched on series, year
 and period (in the tidy shape on series, frequency and date); a changed value
 or footnote counts as a revision. The update is wrapkit's `update_frame`: the
 file is sorted by that key and has the same bytes on every run. Use the same
-series and options on every run: a stored file with other columns (the other
-shape, other calculations) raises `wrapkit.incremental.SchemaChangeError`
-instead of mixing rows.
+options on every run: a stored file with other columns (the other shape, other
+calculations) raises `wrapkit.incremental.SchemaChangeError` instead of mixing
+rows.
+
+- **A series added later.** A series the file does not hold yet is fetched from
+  the first year stored in the file, which can take more queries on that run.
+  Annual figures (`annual_average=True`) asked for later than the rest are
+  completed in the same way.
+- **A series that BLS has no data for.** It is asked for from the first year on
+  every run, because the file cannot show that it was asked for before. In a file
+  that starts in 1913 that takes 12 of the 25 queries a day without a key. A
+  warning names the series and the number of queries; leave the series out.
+- **Earlier years.** The look-back stops at the first year stored in the file.
+  Pass an earlier `start` once, from Python, for more. The command line uses
+  `--start` only while the file is missing or holds no rows.
+- **The whole file again.** `lookback_years=200` (`--lookback-years 200`)
+  re-fetches every year from the first one stored. If that needs more queries
+  than a day allows, do it for some of the series at a time.
+- **Productivity and cost series.** Five years are not enough for series such as
+  `PRS85006093` (output per hour). Every few years BLS moves their index to a new
+  base year (the last one was 2017=100, since December 2023), and it also revises
+  them back to 1947 at times. A later run then leaves the older rows on the old
+  base, with a jump where the two meet. BLS's answer does not name the base, so
+  the client cannot notice. To check a file, fetch its first years with
+  `get_data` and compare: other values for the same quarters mean another base
+  or a revision. Re-fetch the whole file then, and after each such release.
 
 ## Downloads and memory
 
@@ -184,6 +220,13 @@ so asking for the same series twice sends the queries twice. One client keeps
 the catalog metadata of the series it has seen in memory. The only file the
 client keeps is the daily-quota ledger (request times only, no data; see
 below).
+
+For a replication package, wrapkit can record the answers in a folder and give
+them back later without a request. Set `WRAPKIT_SNAPSHOT_DIR` to the folder and
+`WRAPKIT_SNAPSHOT` to `record`, then to `replay`. A replay needs no key, also
+when the snapshot was recorded with one. The code must ask for the same years
+again, so give `end`: without it `get_data()` asks for years up to the current
+one, as `latest()` and `catalog()` always do.
 
 ## Request limits
 
@@ -220,9 +263,14 @@ The daily quota is counted over a rolling 24 hours in a ledger on disk
 are kept apart: BLS counts keyless queries per address and keyed ones per
 key. When the quota is used up, `wrapkit.http.QuotaExhausted` (also
 `pybls.QuotaExhausted`) is raised before the query is sent; the message says
-how many queries of the call were sent. Processes running at the same time do
-not lock the ledger, so they can undercount. Other users of the same address
-(or key) also count at BLS but not in this ledger.
+how many queries of the call were sent. A call that needs more queries than are
+left, or than a day allows (60 series from 1939 need 27 without a key), raises it
+before the first one, because the answers of an unfinished call are lost.
+Queries that leave the 24 hours while the call runs (5 seconds a query are
+assumed) are not held against it, so a job may run at the same hour every day.
+Processes running at the same time do not lock the ledger, so they can
+undercount. Other users of the same address (or key) also count at BLS but not
+in this ledger.
 
 BLS's own refusals are not retried: HTTP 429 ("too many requests") and the
 HTTP 200 answer whose message says the daily threshold has been reached both
@@ -281,8 +329,8 @@ src/pybls/
   client.py            Client for the U.S. Bureau of Labor Statistics (BLS)
                        Public Data API.
   exceptions.py        Exceptions raised by `pybls`.
-  incremental.py       Incremental CSV updates: the last stored date and
-                       matching text dtypes (no HTTP).
+  incremental.py       Incremental CSV updates: the series and dates a CSV
+                       holds (no HTTP).
   parsing.py           Reading BLS answers: period codes, footnotes,
                        observations and the frames (no HTTP).
 tests/

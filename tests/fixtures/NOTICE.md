@@ -5,9 +5,9 @@
   kept whole (not trimmed). `data_keyless.json` answers a POST to
   `timeseries/data/` for `CUUR0000SA0`, `LNS14000000`, `CES0000000001X` (an id
   that does not exist), `PRS85006092` and `APU000074714`, 2025-2026, with
-  `catalog`, `calculations` and `annualaverage` asked for (BLS disabled them
-  without a key, as its messages say). `surveys.json` answers a GET of
-  `surveys`.
+  `catalog`, `calculations` and `annualaverage` asked for. Without a key BLS
+  disabled the catalog and the calculations, as its messages say, but sent the
+  annual figures. `surveys.json` answers a GET of `surveys`.
 - `data_keyed.json` is synthetic: it copies the shape of a keyed answer
   (catalog metadata, net and percent changes, annual averages, footnotes, a
   missing value written `-`), with made-up series ids (`XXSYN...`), values and

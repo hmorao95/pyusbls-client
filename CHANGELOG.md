@@ -7,6 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- A series added to an existing file got only the five years of the look-back
+  from `update_csv` and `update-csv`, without a message, and later runs never
+  filled the gap. It is now fetched from the first year stored in the file. The
+  same happened to a series that had no data on the first run, and to the annual
+  figures when `annual_average=True` was first passed on a later run. 0.1.0 has
+  the fault, and a later run cannot tell such a gap from a short series. **If you
+  added a series or the annual figures to a file**, re-fetch the whole file once
+  with this version, naming all its series and the options you use for it:
+  `update_csv(path, series, lookback_years=200)`, or
+  `update-csv PATH SERIES --lookback-years 200` on the command line, which has no
+  option for the annual figures. Or delete the file and run the first command
+  again. If this needs more queries than a day allows, do it for some of the
+  series at a time.
+- The same `update_csv` or `update-csv` call, run twice, could add years from
+  before the first run's `start` and report them as new: the first run without
+  `start` stores three years, the look-back read five. It now stops at the first
+  year stored in the file. The values in such a file are right; delete the rows
+  before your `start` if you do not want them.
+- A snapshot (`WRAPKIT_SNAPSHOT=record`) made with a key could not be replayed
+  without one: a span over ten years or a list over 25 series raised
+  `SnapshotMiss`, and calculations, annual figures and catalog data asked for a
+  key. A snapshot made without a key failed in the same way for a reader who had
+  one. Both now replay. Snapshots recorded with 0.1.0 work as they are.
+- A call that needs more queries than the daily quota has left, such as 60 series
+  from 1939 without a key (27 queries, 25 a day), sent all that were left, raised
+  `QuotaExhausted` and returned nothing. It now raises `QuotaExhausted` before
+  the first query and gives both numbers. Queries that leave the last 24 hours
+  while the call runs are not held against it, so a job that runs at the same
+  hour every day and needs more than half of the quota still works.
+- `update-csv --start` was ignored when the file existed without rows (empty, or
+  with a header only), so the first run stored three years. It now counts until
+  the file holds rows.
+- The command line printed large values rounded when they stood in a column with
+  small ones: an employment of 157,300,476 came out as `1.573005e+08`. Every
+  digit is now printed, and no zeros are added to give a column the same number
+  of decimals (`4.0`, not `4.000`). Files written with `--out` were always exact;
+  text copied or redirected from the screen is not.
+
+### Changed
+
+- `lookback_years` no longer reaches back before the first year stored in the
+  file. Pass an earlier `start` to `update_csv` once for that.
+- `update_csv` and `update-csv` ask for a series that BLS has no data for from the
+  first year stored in the file, on every run: 12 queries in a file from 1913, of
+  the 25 a day without a key. A warning names the series and the number of
+  queries. Leave such a series out.
+- `uv.lock` moves to wrapkit 0.11.8.
+
+### Documentation
+
+- The README and the docstrings called `M13`, `Q05` and `S03` annual averages.
+  BLS calls them "Annual", and for flows they are the total of the year: hires
+  in 2023 are 70,343 thousand under the frequency `annual_average`, where the
+  average month has 5,862 thousand. The README, the docstrings and the help text
+  now say so. The label and the values are unchanged, so no file needs to be
+  fetched again; check results that took such a figure for a monthly average.
+- `update_csv` re-reads five years, but BLS moves the index of its productivity
+  and cost series to a new base year every few years and at times revises them
+  back to 1947. A file with such a series (`PRS85006093`, say) then holds two
+  bases, with a jump where they meet, and BLS's answer gives no sign of it. The
+  README and the docstring now say so, and the README how to check a file.
+  Re-fetch such a file whole after each of these releases, with
+  `lookback_years=200` or `--lookback-years 200`.
+- The README said that some answers to queries without a key carry annual figures.
+  They do so only when the query asks for them, which the client does with a key
+  only. BLS's documentation asks for a key for them; in December 2026 BLS also
+  sent them without one.
+
 ## [0.1.0] - 2026-12-20
 
 The first release on PyPI (`pip install pyusbls-client`).

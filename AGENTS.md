@@ -23,7 +23,7 @@ Layout:
   - `exceptions.py`: `BLSError` (and wrapkit's `QuotaExhausted`, re-exported).
   - `arguments.py`: series ids, years and the per-query chunks.
   - `parsing.py`: period codes, footnotes, observations and the frames.
-  - `incremental.py`: the last stored date and text dtypes for `update_csv`.
+  - `incremental.py`: the series and dates a CSV holds, for `update_csv`.
   - `cli.py`: the Fire CLI, `main()` and `cli()`, the console-script entry
     point (`pyusbls-client = "pybls.cli:cli"`).
   - `__main__.py` enables `python -m pybls`.
@@ -57,6 +57,10 @@ the requirement here.
   key `api.bls.gov` (no key) or `api.bls.gov-keyed` (key). The two keys keep
   the two daily ledgers apart: BLS counts keyless queries per address and
   keyed ones per key, and one shared ledger would apply the keyless 25.
+  `_need_quota` refuses a call that needs more queries than are left before it
+  sends the first. It leaves out the queries that drop out of the 24 hours while
+  the call runs; without that, a daily job that uses more than half of the quota
+  would be refused every other day.
 - `BLS` declares its settings as `BaseClient` class attributes
   (`force_user_agent = False`, so a caller's session keeps its own
   User-Agent) and overrides documented hooks: `_resolve_key` (an empty
@@ -73,14 +77,25 @@ the requirement here.
   `QuotaExhausted`; key problems say keys are renewed once a year. Messages
   of a successful answer (unknown series, years without data) are logged as
   warnings.
-- Calculations, annual averages and catalog data need a key: the client
-  raises `ValueError` without one instead of letting BLS drop them silently.
-  Keyless answers still carry `M13` annual averages for some series.
+- Calculations, annual figures and catalog data need a key by BLS's
+  documentation: the client raises `ValueError` without one. BLS leaves the
+  calculations and the catalog out of a keyless answer, with a message, but it
+  sent annual figures to keyless queries that asked for them (5 and 25 December
+  2026), not to one that did not.
+- A replayed snapshot needs no key: `_need_key` lets keyed options through, and
+  `_fetch` tries the caps of the other kind of client (with a key or without)
+  when the snapshot lacks a query, since the caps decide how a request is split.
 - BLS writes `-` for a value it did not publish (October 2025 CPI, after the
   lapse in appropriations), with an explanatory footnote: the value is NaN
   and the row is kept.
-- Annual averages (`M13`, `Q05`, `S03`) are dated 1 January with frequency
-  `annual_average`, so they never collide with the first period of a year.
+- `update_csv` re-reads five years, which covers the yearly revision of
+  seasonally adjusted data but not a new base year of the productivity and cost
+  indexes. The answer has no unit or base, so this is documented, not detected.
+- Annual figures (`M13`, `Q05`, `S03`) are dated 1 January with frequency
+  `annual_average`, so they never collide with the first period of a year. The
+  label is wrong for flows: BLS calls the figure only "Annual", and it is the
+  total of the year for hires, separations and new work stoppages. The answer
+  does not say which it is; the README and the docstrings do.
 
 ## Setup
 

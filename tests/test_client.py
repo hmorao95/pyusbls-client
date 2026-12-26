@@ -10,6 +10,7 @@ from __future__ import annotations  # For postponed evaluation of annotations
 import logging  # For log levels and the HTTP loggers
 import ssl  # For a certificate failure
 from pathlib import Path  # For the temporary output paths
+from types import SimpleNamespace  # For a throttle without wrapkit's count
 from typing import TYPE_CHECKING, Any  # For type hints
 
 import pandas as pd  # For reading back DataFrames and NaN checks
@@ -17,6 +18,8 @@ import pytest  # For fixtures, markers and raises
 import requests  # For transport errors
 from wrapkit.http import QuotaExhausted, RateLimitError  # For the quota and rate errors
 from wrapkit.incremental import SchemaChangeError  # For the column-change error
+from wrapkit.snapshot import SnapshotMiss  # For a request a snapshot does not hold
+from wrapkit.testing import FakeResponse  # For answers a snapshot can store
 from wrapkit.testing import FakeSession as WrapkitSession  # For a caller's session
 
 from pybls import (
@@ -173,6 +176,80 @@ def test_quota_counted_before_sending() -> None:
     keyed = _client(session, key=KEY)
     keyed.get_data("A1", 2020, 2020)
     assert len(session.bodies) == 26
+
+
+def test_call_over_the_daily_limit_sends_nothing() -> None:
+    """This function checks that a call that needs more queries than a day allows is refused unsent."""
+    session = _FakeSession(_echo)
+    client = _client(session)
+    ids = [f"S{i:03d}" for i in range(60)]
+    message = r"27 queries are needed and 25 are allowed .*\(0 of 27 queries"
+    with pytest.raises(QuotaExhausted, match=message) as info:
+        client.get_data(ids, 1939, 2026)
+    assert "BLS_API_KEY" in str(info.value)
+    assert session.bodies == []
+    keyed = _client(session, key=KEY)
+    many = [f"S{i:05d}" for i in range(50 * 251)]
+    with pytest.raises(QuotaExhausted, match="502 queries are needed") as info:
+        keyed.get_data(many, 2000, 2030)
+    assert "BLS_API_KEY" not in str(info.value)
+    assert session.bodies == []
+
+
+def test_call_over_the_rest_of_the_day_sends_nothing(tmp_path: Path) -> None:
+    """This function checks that a call that needs more queries than are left is refused unsent."""
+    session = _FakeSession(_echo)
+    client = _client(session)
+    client.get_data("A1", 1810, 2026)  # 22 queries
+    with pytest.raises(QuotaExhausted, match=r"4 .* and 3 are left .*\(0 of 4"):
+        client.get_data("A1", 1990, 2026)
+    with pytest.raises(QuotaExhausted, match=r"4 .* and 3 are left"):
+        client.latest([f"S{i:03d}" for i in range(80)])
+    # The queries of the look-back and of an added series are counted together.
+    path = tmp_path / "bls.csv"
+    _client(_FakeSession(_echo), key=KEY).update_csv(path, "A1", start=2001)
+    written = path.read_bytes()
+    with pytest.raises(QuotaExhausted, match=r"4 .* and 3 are left"):
+        client.update_csv(path, "A1,B2", end=2026)
+    assert path.read_bytes() == written
+    assert len(session.bodies) == 22
+    client.get_data("A1", 2000, 2026)
+    assert len(session.bodies) == 25
+
+
+def test_same_call_every_day_is_not_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This function checks that queries that leave the 24 hours while a call runs are not held against it."""
+    midnight = 1_800_000_000.0
+    now = [midnight]
+    monkeypatch.setattr("time.time", lambda: now[0])
+
+    def answer(body: dict[str, Any]) -> _Resp:
+        now[0] += 1.0
+        return _echo(body)
+
+    session = _FakeSession(answer)
+    client = _client(session)
+    for day in range(3):
+        now[0] = midnight + day * 86400
+        client.get_data("A1", 1850, 2026)  # 18 of the 25 queries
+    assert len(session.bodies) == 3 * 18
+    now[0] = midnight + 3 * 86400 - 3600  # an hour earlier than the day before
+    with pytest.raises(QuotaExhausted, match=r"18 .* and 7 are left .* in 1\.0 h"):
+        client.get_data("A1", 1850, 2026)
+    assert len(session.bodies) == 3 * 18
+
+
+@pytest.mark.parametrize("ledger", [None, object()])
+def test_call_without_wrapkits_count(ledger: object) -> None:
+    """This function checks that only the daily limit is compared when wrapkit's private count is missing."""
+    session = _FakeSession(_echo)
+    client = _client(session)
+    throttle: Any = SimpleNamespace(_ledger=ledger, wait=lambda: None)
+    client._throttle = throttle
+    assert len(client.get_data("A1", 2020, 2024)) == 10
+    with pytest.raises(QuotaExhausted, match="27 queries are needed and 25"):
+        client.get_data([f"S{i:03d}" for i in range(60)], 1939, 2026)
+    assert len(session.bodies) == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -391,6 +468,56 @@ def test_keyed_options_need_a_key(option: str) -> None:
     with pytest.raises(ValueError, match="needs a registration key"):
         client.get_data("A1", 2020, 2020, **{option: True})
     assert session.bodies == []
+
+
+# --------------------------------------------------------------------------- #
+# Snapshots
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(("author", "reader"), [(KEY, None), (None, KEY)])
+def test_replay_with_or_without_a_key(
+    author: str | None,
+    reader: str | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """This function checks that a snapshot replays whether or not it was recorded with a key."""
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "record")
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT_DIR", str(tmp_path))
+    session: Any = _FakeSession()
+    session.responder = lambda body: FakeResponse(json=_echo(body).json())
+    ids = [f"S{i:03d}" for i in range(30)]
+    recorded = BLS(api_key=author, session=session).get_data(ids, 1995, 2024)
+    assert len(session.bodies) == (2 if author else 6)
+
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "replay")
+    client = BLS(api_key=reader, session=WrapkitSession())  # it has no answer to give
+    pd.testing.assert_frame_equal(client.get_data(ids, 1995, 2024), recorded)
+    with pytest.raises(SnapshotMiss, match="holds no answer"):
+        client.get_data(ids, 1990, 2024)
+    with pytest.raises(SnapshotMiss, match="holds no answer"):
+        client.get_data("S001", 2020, 2024)
+
+
+def test_replay_of_keyed_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that options that need a key are replayed without one, and the key is not stored."""
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "record")
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT_DIR", str(tmp_path))
+    answer = FakeResponse(json=_fixture("data_keyed.json"))
+    author = BLS(api_key=KEY, session=WrapkitSession(answer, answer))
+    options: dict[str, Any] = {"calculations": True, "annual_average": True}
+    ids = "XXSYN0000001,XXSYN0000002"
+    recorded = author.get_data(ids, 2024, 2025, **options)
+    catalog = author.catalog(ids)
+    stored = [p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()]
+    assert stored
+    assert not any(KEY.encode() in content for content in stored)
+
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "replay")
+    client = BLS(session=WrapkitSession())
+    pd.testing.assert_frame_equal(client.get_data(ids, 2024, 2025, **options), recorded)
+    pd.testing.assert_frame_equal(client.catalog(ids), catalog)
 
 
 # --------------------------------------------------------------------------- #
@@ -660,6 +787,149 @@ def test_update_csv_first_run_then_upsert(
         .apply(lambda y: y.is_monotonic_increasing)
         .all()
     )
+
+
+def _years_sent(session: _FakeSession) -> list[tuple[list[str], str, str]]:
+    """This function returns the series, first and last year of every query sent."""
+    return [(b["seriesid"], b["startyear"], b["endyear"]) for b in session.bodies]
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_added_series(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    tidy: bool,
+) -> None:
+    """This function checks that a series new to the file is fetched from the file's first year."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path, whole = tmp_path / "bls.csv", tmp_path / "whole.csv"
+    session = _FakeSession(_echo)
+    client = _client(session)
+    client.update_csv(path, "A1", start=2001, tidy=tidy)
+    session.bodies.clear()
+    with caplog.at_level(logging.INFO, logger="pybls"):
+        added = client.update_csv(path, iter(["B2", "A1", "C3"]), tidy=tidy)
+    assert _years_sent(session) == [
+        (["B2", "C3"], "2001", "2010"),
+        (["B2", "C3"], "2011", "2020"),
+        (["B2", "C3"], "2021", "2024"),
+        (["A1"], "2020", "2024"),
+    ]
+    assert "holds no rows of B2, C3 yet: fetching from 2001" in caplog.text
+    assert len(added) == 2 * 24 * 2
+    client.update_csv(whole, "A1,B2,C3", start=2001, tidy=tidy)
+    assert path.read_bytes() == whole.read_bytes()
+
+    # From then on the added series are like the others: one query for all.
+    session.bodies.clear()
+    assert client.update_csv(path, "B2,A1,C3", tidy=tidy).empty
+    assert _years_sent(session) == [(["B2", "A1", "C3"], "2020", "2024")]
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_series_without_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    tidy: bool,
+) -> None:
+    """This function checks that a series BLS has no data for is named in a warning, with its queries."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path = tmp_path / "bls.csv"
+
+    def answer(body: dict[str, Any]) -> _Resp:
+        known = [s for s in body["seriesid"] if s != "NONE1"]
+        return _echo({**body, "seriesid": known})
+
+    session = _FakeSession(answer)
+    client = _client(session)
+    client.update_csv(path, "A1", start=1985, tidy=tidy)
+    for series, sent in (("A1,NONE1", 5), ("NONE1", 4)):
+        session.bodies.clear()
+        caplog.clear()
+        assert client.update_csv(path, series, tidy=tidy).empty
+        assert len(session.bodies) == sent
+        assert "no data for NONE1 from 1985 to 2024" in caplog.text
+        assert "in up to 4 of the 25 queries of a day" in caplog.text
+    caplog.clear()
+    client.update_csv(path, "A1", tidy=tidy)
+    assert not caplog.records
+
+
+def _with_annual(body: dict[str, Any]) -> _Resp:
+    """This function answers as ``_echo``, with an annual figure for A1 when they are asked for."""
+    answer = _echo(body).json()
+    for series in answer["Results"]["series"]:
+        if series["seriesID"] == "A1" and body.get("annualaverage"):
+            series["data"] += [
+                {"year": str(y), "period": "M13", "periodName": "Annual", "value": "1"}
+                for y in range(int(body["startyear"]), int(body["endyear"]) + 1)
+            ]
+    return _Resp(200, answer)
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_added_annual_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, tidy: bool
+) -> None:
+    """This function checks that annual figures asked for later reach back to the file's first year."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path, whole = tmp_path / "bls.csv", tmp_path / "whole.csv"
+    session = _FakeSession(_with_annual)
+    client = _client(session, key=KEY)
+    client.update_csv(path, "A1,B2", start=2001, tidy=tidy)
+    session.bodies.clear()
+    added = client.update_csv(path, "A1,B2", annual_average=True, tidy=tidy)
+    # B2 has no annual figures, so its history is not read again.
+    assert _years_sent(session) == [
+        (["A1", "B2"], "2020", "2024"),
+        (["A1"], "2001", "2019"),
+    ]
+    assert added["frequency"].tolist() == ["annual_average"] * 24
+    assert added["date"].is_monotonic_increasing
+    client.update_csv(whole, "A1,B2", start=2001, annual_average=True, tidy=tidy)
+    assert path.read_bytes() == whole.read_bytes()
+    session.bodies.clear()
+    assert client.update_csv(path, "A1,B2", annual_average=True, tidy=tidy).empty
+    assert _years_sent(session) == [(["A1", "B2"], "2020", "2024")]
+
+
+@pytest.mark.parametrize("start", [None, 2023])
+def test_update_csv_adds_nothing_before_the_file(
+    start: int | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that the look-back stops at the file's first year; ``start`` reaches further."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path = tmp_path / "bls.csv"
+    session = _FakeSession(_echo)
+    client = _client(session)
+    client.update_csv(path, "A1", start=start)
+    written = path.read_bytes()
+    first = str(start or 2022)
+    for lookback in (5, 200):
+        assert client.update_csv(path, "A1", lookback_years=lookback).empty
+        assert _years_sent(session)[-1] == (["A1"], first, "2024")
+    assert path.read_bytes() == written
+    assert client.update_csv(path, "A1", start=2020)["year"].min() == 2020
+
+
+def test_update_csv_completes_an_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that a series stored with five years only is completed by a long look-back."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path, whole = tmp_path / "bls.csv", tmp_path / "whole.csv"
+    client = _client(_FakeSession(_echo))
+    client.update_csv(whole, "A1,B2", start=2001)
+    client.update_csv(path, "A1", start=2001)
+    client.update_csv(path, "B2", start=2020)  # as earlier versions stored it
+    client.update_csv(path, "A1,B2")
+    assert path.read_bytes() != whole.read_bytes()
+    client.update_csv(path, "A1,B2", lookback_years=200)
+    assert path.read_bytes() == whole.read_bytes()
 
 
 def test_update_csv_tidy(tmp_path: Path) -> None:

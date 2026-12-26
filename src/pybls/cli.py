@@ -31,6 +31,7 @@ from wrapkit.io import write_frame  # For writing a result to a file
 from wrapkit.log import configure_logging  # For the CLI's console and log-file handlers
 
 from pybls.client import BLS, _log  # For the default client and its logger
+from pybls.incremental import _last_date  # For telling whether a CSV has rows
 
 if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
@@ -98,7 +99,8 @@ class _Cli:
         if out:
             written = write_frame(frame, resolve_out(out))
             return f"Wrote {len(frame):,} rows -> {written}"
-        return frame.to_string(index=False)
+        # Every digit: pandas rounds a column of large and small numbers.
+        return frame.to_string(index=False, float_format=str)
 
     def data(
         self,
@@ -118,7 +120,8 @@ class _Cli:
             start (str | None): First year; the last three years by default.
             end (str | None): Last year; the current year by default.
             calculations (bool): Add net and percent changes (needs a key).
-            annual_average (bool): Add annual averages (needs a key).
+            annual_average (bool): Add annual figures: averages, or totals
+                for flows such as hires (needs a key).
             tidy (bool): Return the tidy long shape.
             out (str | None): Write to this file instead.
 
@@ -194,9 +197,12 @@ class _Cli:
 
         Args:
             path (str): CSV to create or update; a bare name goes to ``outputs/``.
-            series (str): Series ids, separated by ``,``.
-            start (str | None): First year on the initial run.
-            lookback_years (int): Years re-fetched on later runs.
+            series (str): Series ids, separated by ``,``. One the CSV does
+                not hold yet is fetched from its first year.
+            start (str | None): First year on the initial run (while the CSV
+                is missing, empty or holds no rows); ignored later.
+            lookback_years (int): Years re-fetched on later runs, not before
+                the CSV's first year; 200 re-fetches the whole CSV.
             calculations (bool): Add net and percent changes (needs a key).
             tidy (bool): Keep the CSV in the tidy long shape.
 
@@ -205,7 +211,7 @@ class _Cli:
         """
         path = resolve_out(path)
         kwargs: dict[str, Any] = {"tidy": tidy, "calculations": calculations}
-        if start and not Path(path).exists():
+        if start and _last_date(Path(path)) is None:
             kwargs["start"] = as_text(start)
         changed = self._bls.update_csv(
             path, series, lookback_years=lookback_years, **kwargs
