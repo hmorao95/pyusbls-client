@@ -7,8 +7,10 @@ from pathlib import Path  # For the temporary output paths
 from typing import TYPE_CHECKING  # For the type-checking-only import block
 
 import fire  # For driving the CLI facade
+import pandas as pd  # For reading back a CSV
 import pytest  # For fixtures, monkeypatching and raises
 
+from pybls import arguments  # For fixing the current year
 from pybls import cli as cli_module  # For the CLI facade and entry points
 from pybls import client as client_module  # For the API base URL
 from tests.fakes import (
@@ -62,6 +64,27 @@ def test_cli_commands(cli_session: _FakeSession, tmp_path: Path) -> None:
         command=["update_csv", str(target), "A1", "--start", "2019", "--tidy"],
     )
     assert again.startswith("Wrote 0 new/revised rows")
+
+
+def test_cli_update_csv_same_command_twice(
+    cli_session: _FakeSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that a command run again adds nothing, and an added series gets the whole span."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    target = tmp_path / "up.csv"
+    command = ["update-csv", str(target), "A1", "--start", "2023"]
+    fire.Fire(cli_module._Cli, command=command)
+    assert fire.Fire(cli_module._Cli, command=command).startswith("Wrote 0 new")
+    old = tmp_path / "old.csv"
+    fire.Fire(
+        cli_module._Cli, command=["update-csv", str(old), "A1", "--start", "2001"]
+    )
+    fire.Fire(cli_module._Cli, command=["update-csv", str(old), "A1,B2"])
+    stored = pd.read_csv(old)
+    assert stored.groupby("series_id")["year"].min().to_dict() == {
+        "A1": 2001,
+        "B2": 2001,
+    }
 
 
 def test_cli_catalog_needs_key(cli_session: _FakeSession) -> None:

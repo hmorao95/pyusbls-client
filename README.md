@@ -173,9 +173,20 @@ per 25 series without a key (50 with one). Rows are matched on series, year
 and period (in the tidy shape on series, frequency and date); a changed value
 or footnote counts as a revision. The update is wrapkit's `update_frame`: the
 file is sorted by that key and has the same bytes on every run. Use the same
-series and options on every run: a stored file with other columns (the other
-shape, other calculations) raises `wrapkit.incremental.SchemaChangeError`
-instead of mixing rows.
+options on every run: a stored file with other columns (the other shape, other
+calculations) raises `wrapkit.incremental.SchemaChangeError` instead of mixing
+rows.
+
+- **A series added later.** A series the file does not hold yet is fetched from
+  the first year stored in the file, which can take more queries on that run.
+  Annual figures (`annual_average=True`) asked for later than the rest are
+  completed in the same way. Leave out a series that BLS has no data for: it is
+  asked for from the first year on every run.
+- **Earlier years.** The look-back stops at the first year stored in the file.
+  Pass an earlier `start` once, from Python, for more. The command line uses
+  `--start` only while the file is missing or holds no rows.
+- **The whole file again.** `lookback_years=100` (`--lookback-years 100`)
+  re-fetches every year from the first one stored.
 
 ## Downloads and memory
 

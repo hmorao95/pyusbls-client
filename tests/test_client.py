@@ -662,6 +662,118 @@ def test_update_csv_first_run_then_upsert(
     )
 
 
+def _years_sent(session: _FakeSession) -> list[tuple[list[str], str, str]]:
+    """This function returns the series, first and last year of every query sent."""
+    return [(b["seriesid"], b["startyear"], b["endyear"]) for b in session.bodies]
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_added_series(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    tidy: bool,
+) -> None:
+    """This function checks that a series new to the file is fetched from the file's first year."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path, whole = tmp_path / "bls.csv", tmp_path / "whole.csv"
+    session = _FakeSession(_echo)
+    client = _client(session)
+    client.update_csv(path, "A1", start=2001, tidy=tidy)
+    session.bodies.clear()
+    with caplog.at_level(logging.INFO, logger="pybls"):
+        added = client.update_csv(path, iter(["B2", "A1", "C3"]), tidy=tidy)
+    assert _years_sent(session) == [
+        (["B2", "C3"], "2001", "2010"),
+        (["B2", "C3"], "2011", "2020"),
+        (["B2", "C3"], "2021", "2024"),
+        (["A1"], "2020", "2024"),
+    ]
+    assert "holds no rows of B2, C3 yet: fetching from 2001" in caplog.text
+    assert len(added) == 2 * 24 * 2
+    client.update_csv(whole, "A1,B2,C3", start=2001, tidy=tidy)
+    assert path.read_bytes() == whole.read_bytes()
+
+    # From then on the added series are like the others: one query for all.
+    session.bodies.clear()
+    assert client.update_csv(path, "B2,A1,C3", tidy=tidy).empty
+    assert _years_sent(session) == [(["B2", "A1", "C3"], "2020", "2024")]
+
+
+def _with_annual(body: dict[str, Any]) -> _Resp:
+    """This function answers as ``_echo``, with an annual figure for A1 when they are asked for."""
+    answer = _echo(body).json()
+    for series in answer["Results"]["series"]:
+        if series["seriesID"] == "A1" and body.get("annualaverage"):
+            series["data"] += [
+                {"year": str(y), "period": "M13", "periodName": "Annual", "value": "1"}
+                for y in range(int(body["startyear"]), int(body["endyear"]) + 1)
+            ]
+    return _Resp(200, answer)
+
+
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_added_annual_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, tidy: bool
+) -> None:
+    """This function checks that annual figures asked for later reach back to the file's first year."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path, whole = tmp_path / "bls.csv", tmp_path / "whole.csv"
+    session = _FakeSession(_with_annual)
+    client = _client(session, key=KEY)
+    client.update_csv(path, "A1,B2", start=2001, tidy=tidy)
+    session.bodies.clear()
+    added = client.update_csv(path, "A1,B2", annual_average=True, tidy=tidy)
+    # B2 has no annual figures, so its history is not read again.
+    assert _years_sent(session) == [
+        (["A1", "B2"], "2020", "2024"),
+        (["A1"], "2001", "2019"),
+    ]
+    assert added["frequency"].tolist() == ["annual_average"] * 24
+    assert added["date"].is_monotonic_increasing
+    client.update_csv(whole, "A1,B2", start=2001, annual_average=True, tidy=tidy)
+    assert path.read_bytes() == whole.read_bytes()
+    session.bodies.clear()
+    assert client.update_csv(path, "A1,B2", annual_average=True, tidy=tidy).empty
+    assert _years_sent(session) == [(["A1", "B2"], "2020", "2024")]
+
+
+@pytest.mark.parametrize("start", [None, 2023])
+def test_update_csv_adds_nothing_before_the_file(
+    start: int | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that the look-back stops at the file's first year; ``start`` reaches further."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path = tmp_path / "bls.csv"
+    session = _FakeSession(_echo)
+    client = _client(session)
+    client.update_csv(path, "A1", start=start)
+    written = path.read_bytes()
+    first = str(start or 2022)
+    for lookback in (5, 100):
+        assert client.update_csv(path, "A1", lookback_years=lookback).empty
+        assert _years_sent(session)[-1] == (["A1"], first, "2024")
+    assert path.read_bytes() == written
+    assert client.update_csv(path, "A1", start=2020)["year"].min() == 2020
+
+
+def test_update_csv_completes_an_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that a series stored with five years only is completed by a long look-back."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path, whole = tmp_path / "bls.csv", tmp_path / "whole.csv"
+    client = _client(_FakeSession(_echo))
+    client.update_csv(whole, "A1,B2", start=2001)
+    client.update_csv(path, "A1", start=2001)
+    client.update_csv(path, "B2", start=2020)  # as earlier versions stored it
+    client.update_csv(path, "A1,B2")
+    assert path.read_bytes() != whole.read_bytes()
+    client.update_csv(path, "A1,B2", lookback_years=100)
+    assert path.read_bytes() == whole.read_bytes()
+
+
 def test_update_csv_tidy(tmp_path: Path) -> None:
     """This function checks that the tidy shape is keyed by series, frequency and date."""
     path = tmp_path / "tidy.csv"

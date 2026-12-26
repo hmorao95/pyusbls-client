@@ -194,9 +194,11 @@ class _Cli:
 
         Args:
             path (str): CSV to create or update; a bare name goes to ``outputs/``.
-            series (str): Series ids, separated by ``,``.
+            series (str): Series ids, separated by ``,``. One the CSV does
+                not hold yet is fetched from its first year.
             start (str | None): First year on the initial run.
-            lookback_years (int): Years re-fetched on later runs.
+            lookback_years (int): Years re-fetched on later runs, not before
+                the CSV's first year; 100 re-fetches the whole CSV.
             calculations (bool): Add net and percent changes (needs a key).
             tidy (bool): Keep the CSV in the tidy long shape.
 

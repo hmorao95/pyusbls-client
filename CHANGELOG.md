@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- A series added to an existing file got only the five years of the look-back
+  from `update_csv` and `update-csv`, without a message, and later runs never
+  filled the gap. It is now fetched from the first year stored in the file. The
+  same happened to a series that had no data on the first run, and to the annual
+  figures when `annual_average=True` was first passed on a later run. 0.1.0 has
+  the fault, and a later run cannot tell such a gap from a short series. **If you
+  added a series or the annual figures to a file**, re-fetch the whole file once,
+  with all its series: `update_csv(path, series, lookback_years=100)`, with
+  `annual_average=True` if the file has annual figures, or
+  `update-csv PATH SERIES --lookback-years 100`. Or delete the file and run the
+  first command again.
+- The same `update_csv` or `update-csv` call, run twice, could add years from
+  before the first run's `start` and report them as new: the first run without
+  `start` stores three years, the look-back read five. It now stops at the first
+  year stored in the file. The values in such a file are right; delete the rows
+  before your `start` if you do not want them.
+
+### Changed
+
+- `lookback_years` no longer reaches back before the first year stored in the
+  file. Pass an earlier `start` to `update_csv` once for that.
+- `uv.lock` moves to wrapkit 0.11.8.
+
 ## [0.1.0] - 2026-12-20
 
 The first release on PyPI (`pip install pyusbls-client`).

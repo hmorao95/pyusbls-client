@@ -71,7 +71,7 @@ from pybls.arguments import (
     _year_spans,  # For the year windows of a request
 )
 from pybls.exceptions import BLSError  # For the API error type
-from pybls.incremental import _last_date  # For the last stored date
+from pybls.incremental import _held  # For the series and dates a CSV holds
 from pybls.parsing import (
     _CALCULATIONS,  # For the calculation columns
     _TIDY_DIMS,  # For the tidy dimension columns
@@ -88,6 +88,8 @@ if TYPE_CHECKING:
     # polars is an optional extra, imported lazily at runtime (as_polars).
     import polars as pl  # For the polars return type
     import requests  # For the session and response types
+
+    from pybls.incremental import _Held  # For the type of what a CSV holds
 
 
 # Package name, also the logger name.
@@ -535,6 +537,7 @@ class BLS(BaseClient):
         start: object = None,
         end: object = None,
         *,
+        starts: Mapping[str, int] | None = None,
         calculations: bool = False,
         annual_average: bool = False,
         catalog: bool = False,
@@ -546,6 +549,8 @@ class BLS(BaseClient):
             series (object): Series ids.
             start (object): First year.
             end (object): Last year.
+            starts (Mapping[str, int] | None): First year of single series,
+                instead of ``start``.
             calculations (bool): Ask for net and percent changes.
             annual_average (bool): Ask for annual averages.
             catalog (bool): Ask for catalog metadata (kept in memory).
@@ -564,7 +569,11 @@ class BLS(BaseClient):
             self._need_key("annual_average")
         if catalog:
             self._need_key("catalog")
-        first, last = _span(start, end)
+        # The series by the years asked for: one group unless ``starts`` is given.
+        windows: dict[tuple[int, int], list[str]] = {}
+        for sid in ids:
+            window = _span((starts or {}).get(sid, start), end)
+            windows.setdefault(window, []).append(sid)
         flags = {
             "catalog": catalog,
             "calculations": calculations,
@@ -572,11 +581,16 @@ class BLS(BaseClient):
         }
         jobs = [
             (chunk, span)
-            for chunk in _chunks(ids, self.max_series)
+            for (first, last), group in windows.items()
+            for chunk in _chunks(group, self.max_series)
             for span in _year_spans(first, last, self.max_years)
         ]
         _log.info(
-            "BLS data: %d series, %d-%d, %d queries", len(ids), first, last, len(jobs)
+            "BLS data: %d series, %d-%d, %d queries",
+            len(ids),
+            min(first for first, _ in windows),
+            max(last for _, last in windows),
+            len(jobs),
         )
         rows: list[dict[str, Any]] = []
         for done, (chunk, (y0, y1)) in enumerate(jobs):
@@ -947,6 +961,69 @@ class BLS(BaseClient):
         _log.info("%d new/revised observations versus the existing extract", len(new))
         return new
 
+    @staticmethod
+    def _starts(
+        path: Path, held: _Held, ids: list[str], lookback_years: int
+    ) -> dict[str, int]:
+        """
+        This method returns the year an update re-fetches each series from.
+
+        Args:
+            path (Path): The CSV to update, for the log.
+            held (_Held): What it holds.
+            ids (list[str]): The series asked for.
+            lookback_years (int): Years re-fetched, the last stored one
+                included.
+
+        Returns:
+            dict[str, int]: The start of the look-back for a series the CSV
+            holds, but not before its first year; that first year for the
+            others.
+        """
+        first = held.first.year
+        back = max(first, held.last.year - max(1, int(lookback_years)) + 1)
+        added = [sid for sid in ids if sid not in held.series]
+        if added:
+            _log.info(
+                "%s holds no rows of %s yet: fetching from %d",
+                path,
+                ", ".join(added),
+                first,
+            )
+        return {sid: back if sid in held.series else first for sid in ids}
+
+    def _annual_history(
+        self, fresh: pd.DataFrame, held: _Held, options: Mapping[str, Any]
+    ) -> pd.DataFrame:
+        """
+        This method completes the series whose annual figures are new to a CSV.
+
+        When ``annual_average`` is asked for later than the rest, the look-back
+        brings the annual figures of its own years only. The years before it
+        are fetched once for the series that have such figures.
+
+        Args:
+            fresh (pd.DataFrame): The rows of the look-back.
+            held (_Held): What the CSV holds.
+            options (Mapping[str, Any]): The :meth:`get_data` arguments the
+                look-back was fetched with, ``starts`` included.
+
+        Returns:
+            pd.DataFrame: ``fresh``, with the earlier years of those series.
+        """
+        annual = fresh.loc[fresh["frequency"] == "annual_average", "series_id"]
+        late = sorted(held.series.intersection(annual) - held.annual)
+        first = held.first.year
+        if not late or options["starts"][late[0]] == first:
+            return fresh
+        before = options["starts"][late[0]] - 1
+        years = {"starts": None, "start": first, "end": before}
+        early = self._pandas(late, {**options, **years})
+        if early.empty:
+            return fresh
+        keys, _ = self._keys(fresh, tidy=bool(options.get("tidy")))
+        return pd.concat([fresh, early]).sort_values(keys, ignore_index=True)
+
     def update_csv(
         self,
         path: str | Path,
@@ -962,33 +1039,41 @@ class BLS(BaseClient):
         years up to the last stored date of the series that lags most (BLS
         revises seasonally adjusted data for up to five years each year), so
         a five-year look-back is one query per series chunk with or without a
-        key. New rows are appended, changed values and footnotes overwrite
-        stale ones, and stored history is kept. Use the same series and
-        options on every run. The update is wrapkit's ``update_frame``: rows
-        are sorted by the key (``year`` as a number), the file has the same
-        bytes on every run, and a stored file with other columns (the other
-        shape, other calculations) raises
+        key. They do not go back before the first year stored. A series the
+        file does not hold yet is fetched from that year, and so are annual
+        figures that are asked for later than the rest. New rows are appended,
+        changed values and footnotes overwrite stale ones, and stored history
+        is kept. Use the same options on every run. The update is wrapkit's
+        ``update_frame``: rows are sorted by the key (``year`` as a number),
+        the file has the same bytes on every run, and a stored file with other
+        columns (the other shape, other calculations) raises
         ``wrapkit.incremental.SchemaChangeError``.
 
         Args:
             path (str | Path): CSV to create or update in place.
             series (object): Series ids.
             lookback_years (int): Years re-fetched, counting the year of the
-                last stored date.
+                last stored date; a number longer than the file re-fetches
+                all of it.
             **kwargs (Any): Further :meth:`get_data` arguments (``start``,
                 ``end``, ``tidy``, ``calculations``, ...). An explicit
-                ``start`` overrides the look-back.
+                ``start`` overrides the look-back, for every series; it may
+                lie before the first year stored.
 
         Returns:
             pd.DataFrame: The rows newly added or revised; empty when the file
             was already up to date.
         """
         path = Path(path)
+        ids = _series_ids(series)
         options = dict(kwargs)
         tidy = bool(options.get("tidy"))
-        if options.get("start") is None and (last := _last_date(path)) is not None:
-            options["start"] = last.year - max(1, int(lookback_years)) + 1
-        fresh = self._pandas(series, options)
+        held = _held(path) if options.get("start") is None else None
+        if held is not None:
+            options["starts"] = self._starts(path, held, ids, lookback_years)
+        fresh = self._pandas(ids, options)
+        if held is not None and options.get("annual_average"):
+            fresh = self._annual_history(fresh, held, options)
         if fresh.empty:
             # Nothing to add; an empty answer may lack the columns, so it is
             # not handed to the update's column check.
