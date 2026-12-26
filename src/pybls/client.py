@@ -134,6 +134,10 @@ MAX_YEARS_KEYED = 20
 _HOST = "api.bls.gov"
 _HOST_KEYED = "api.bls.gov-keyed"
 
+# A generous time for one query, in seconds, for telling which of the queries
+# counted now leave the last 24 hours while a call runs.
+_QUERY_TIME = 5.0
+
 # Environment variable holding the registration key.
 _ENV_KEY = "BLS_API_KEY"
 
@@ -537,7 +541,9 @@ class BLS(BaseClient):
         This method refuses a call that the daily quota cannot complete, before it sends anything.
 
         The answers of a call that stops half way are lost, so sending the
-        queries that are left would only use them up.
+        queries that are left would only use them up. Queries that leave the
+        last 24 hours while the call runs do not count: a job that runs at the
+        same hour every day may use more than half of the quota.
 
         Args:
             needed (int): The queries of the call.
@@ -550,17 +556,19 @@ class BLS(BaseClient):
         allowed = self.limit.per_day
         if self._replaying or allowed is None:
             return
-        # wrapkit has no public count of the queries sent.
-        ledger = getattr(self._throttle, "_ledger", None)
+        # wrapkit has no public count of the queries sent; without this one only
+        # the daily limit is compared here, and the throttle counts the rest.
+        times = getattr(getattr(self._throttle, "_ledger", None), "times", ())
         now, day = time.time(), 86400.0
-        sent = [t for t in ledger.times if t > now - day] if ledger else []
+        done = now + needed * _QUERY_TIME
+        sent = sorted(t for t in times if t + day > done)
         left = allowed - len(sent)
         if needed > allowed:
             room = f"{allowed} are allowed in 24 hours"
             advice = "Ask for fewer series or years."
         elif 0 < left < needed:
             room = f"{left} are left of the {allowed} allowed in 24 hours"
-            hours = (sorted(sent)[needed - left - 1] + day - now) / 3600
+            hours = (sent[needed - left - 1] + day - now) / 3600
             advice = f"Ask for fewer series or years, or again in {hours:.1f} h."
         else:
             return

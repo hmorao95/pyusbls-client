@@ -10,6 +10,7 @@ from __future__ import annotations  # For postponed evaluation of annotations
 import logging  # For log levels and the HTTP loggers
 import ssl  # For a certificate failure
 from pathlib import Path  # For the temporary output paths
+from types import SimpleNamespace  # For a throttle without wrapkit's count
 from typing import TYPE_CHECKING, Any  # For type hints
 
 import pandas as pd  # For reading back DataFrames and NaN checks
@@ -214,6 +215,41 @@ def test_call_over_the_rest_of_the_day_sends_nothing(tmp_path: Path) -> None:
     assert len(session.bodies) == 22
     client.get_data("A1", 2000, 2026)
     assert len(session.bodies) == 25
+
+
+def test_same_call_every_day_is_not_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """This function checks that queries that leave the 24 hours while a call runs are not held against it."""
+    midnight = 1_800_000_000.0
+    now = [midnight]
+    monkeypatch.setattr("time.time", lambda: now[0])
+
+    def answer(body: dict[str, Any]) -> _Resp:
+        now[0] += 1.0
+        return _echo(body)
+
+    session = _FakeSession(answer)
+    client = _client(session)
+    for day in range(3):
+        now[0] = midnight + day * 86400
+        client.get_data("A1", 1850, 2026)  # 18 of the 25 queries
+    assert len(session.bodies) == 3 * 18
+    now[0] = midnight + 3 * 86400 - 3600  # an hour earlier than the day before
+    with pytest.raises(QuotaExhausted, match=r"18 .* and 7 are left .* in 1\.0 h"):
+        client.get_data("A1", 1850, 2026)
+    assert len(session.bodies) == 3 * 18
+
+
+@pytest.mark.parametrize("ledger", [None, object()])
+def test_call_without_wrapkits_count(ledger: object) -> None:
+    """This function checks that only the daily limit is compared when wrapkit's private count is missing."""
+    session = _FakeSession(_echo)
+    client = _client(session)
+    throttle: Any = SimpleNamespace(_ledger=ledger, wait=lambda: None)
+    client._throttle = throttle
+    assert len(client.get_data("A1", 2020, 2024)) == 10
+    with pytest.raises(QuotaExhausted, match="27 queries are needed and 25"):
+        client.get_data([f"S{i:03d}" for i in range(60)], 1939, 2026)
+    assert len(session.bodies) == 1
 
 
 # --------------------------------------------------------------------------- #

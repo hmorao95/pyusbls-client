@@ -33,7 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 - A call that needs more queries than the daily quota has left, such as 60 series
   from 1939 without a key (27 queries, 25 a day), sent all that were left, raised
   `QuotaExhausted` and returned nothing. It now raises `QuotaExhausted` before
-  the first query and gives both numbers.
+  the first query and gives both numbers. Queries that leave the last 24 hours
+  while the call runs are not held against it, so a job that runs at the same
+  hour every day and needs more than half of the quota still works.
 - `update-csv --start` was ignored when the file existed without rows (empty, or
   with a header only), so the first run stored three years. It now counts until
   the file holds rows.

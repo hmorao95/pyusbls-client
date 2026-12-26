@@ -259,9 +259,11 @@ key. When the quota is used up, `wrapkit.http.QuotaExhausted` (also
 how many queries of the call were sent. A call that needs more queries than are
 left, or than a day allows (60 series from 1939 need 27 without a key), raises it
 before the first one, because the answers of an unfinished call are lost.
-Processes running at the same time do
-not lock the ledger, so they can undercount. Other users of the same address
-(or key) also count at BLS but not in this ledger.
+Queries that leave the 24 hours while the call runs (5 seconds a query are
+assumed) are not held against it, so a job may run at the same hour every day.
+Processes running at the same time do not lock the ledger, so they can
+undercount. Other users of the same address (or key) also count at BLS but not
+in this ledger.
 
 BLS's own refusals are not retried: HTTP 429 ("too many requests") and the
 HTTP 200 answer whose message says the daily threshold has been reached both
