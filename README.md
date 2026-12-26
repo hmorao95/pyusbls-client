@@ -152,10 +152,12 @@ an average.
 
 Without `start` and `end` the last three years are fetched (the API's own
 default). A series BLS does not know adds no rows; BLS's message ("Series
-does not exist ...") is logged as a warning. Calculations, annual averages
-and catalog data need a key: without one the client raises `ValueError`
-instead of letting BLS drop them silently. Some keyless answers still carry
-`M13` annual averages, which then appear with frequency `annual_average`.
+does not exist ...") is logged as a warning. Calculations, annual figures and
+catalog data need a key, by BLS's documentation: without one the client raises
+`ValueError`. From a keyless answer BLS leaves out the calculations and the
+catalog data. In December 2026 it still sent the annual figures to a keyless
+query that asked for them; the client follows the documentation and does not
+ask.
 
 `tidy=True` gives the long shape the sibling wrappers share: `date`,
 `series_id`, `frequency`, `value` and `unit`, plus `footnotes` (BLS's terms

@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   average month has 5,862 thousand. The README, the docstrings and the help text
   now say so. The label and the values are unchanged, so no file needs to be
   fetched again; check results that took such a figure for a monthly average.
+- The README said that some answers to queries without a key carry annual figures.
+  They do so only when the query asks for them, which the client does with a key
+  only. BLS's documentation asks for a key for them; in December 2026 BLS also
+  sent them without one.
 
 ## [0.1.0] - 2026-12-20
 

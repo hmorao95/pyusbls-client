@@ -75,9 +75,11 @@ the requirement here.
   `QuotaExhausted`; key problems say keys are renewed once a year. Messages
   of a successful answer (unknown series, years without data) are logged as
   warnings.
-- Calculations, annual averages and catalog data need a key: the client
-  raises `ValueError` without one instead of letting BLS drop them silently.
-  Keyless answers still carry `M13` annual averages for some series.
+- Calculations, annual figures and catalog data need a key by BLS's
+  documentation: the client raises `ValueError` without one. BLS leaves the
+  calculations and the catalog out of a keyless answer, with a message, but it
+  sent annual figures to keyless queries that asked for them (5 and 25 December
+  2026), not to one that did not.
 - A replayed snapshot needs no key: `_need_key` lets keyed options through, and
   `_fetch` tries the caps of the other kind of client (with a key or without)
   when the snapshot lacks a query, since the caps decide how a request is split.
