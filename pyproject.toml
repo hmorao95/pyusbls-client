@@ -1,6 +1,6 @@
 [project]
 name = "pyusbls-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python wrapper for the U.S. Bureau of Labor Statistics (BLS) Public Data API: many series over many years in chunked, quota-counted queries, with dates from BLS period codes, footnotes, net and percent changes, catalog metadata, incremental CSV updates and a CLI, as pandas or polars DataFrames."
 readme = "README.md"
 requires-python = ">=3.12"

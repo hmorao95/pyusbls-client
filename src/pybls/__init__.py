@@ -43,7 +43,7 @@ from pybls.client import (
 from pybls.exceptions import BLSError, QuotaExhausted  # For re-exporting the exceptions
 
 #: The package version (also in pyproject.toml and CITATION.cff).
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "BASE_URL",
