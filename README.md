@@ -400,7 +400,7 @@ uv run sphinx-build -W --keep-going -b html docs docs/_build/html
 
 If you use this wrapper, please cite it (see `CITATION.cff` in the source distribution):
 
-> Morão, H. (2026). *pyusbls-client* (v0.1.0) [Software].
+> Morão, H. (2026). *pyusbls-client* (v0.2.0) [Software].
 > https://github.com/hmorao95/pyusbls-client
 
 Please also cite the data: U.S. Bureau of Labor Statistics, with the series

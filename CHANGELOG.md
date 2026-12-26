@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Fixed
 
 - A series added to an existing file got only the five years of the look-back
@@ -195,5 +197,6 @@ The first release on PyPI (`pip install pyusbls-client`).
   ones prints its traceback masked and exits 1, instead of reaching
   Python's own handler, which printed it unmasked.
 
-[Unreleased]: https://github.com/hmorao95/pyusbls-client/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hmorao95/pyusbls-client/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hmorao95/pyusbls-client/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hmorao95/pyusbls-client/releases/tag/v0.1.0
