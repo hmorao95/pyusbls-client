@@ -79,8 +79,11 @@ the requirement here.
 - BLS writes `-` for a value it did not publish (October 2025 CPI, after the
   lapse in appropriations), with an explanatory footnote: the value is NaN
   and the row is kept.
-- Annual averages (`M13`, `Q05`, `S03`) are dated 1 January with frequency
-  `annual_average`, so they never collide with the first period of a year.
+- Annual figures (`M13`, `Q05`, `S03`) are dated 1 January with frequency
+  `annual_average`, so they never collide with the first period of a year. The
+  label is wrong for flows: BLS calls the figure only "Annual", and it is the
+  total of the year for hires, separations and new work stoppages. The answer
+  does not say which it is; the README and the docstrings do.
 
 ## Setup
 

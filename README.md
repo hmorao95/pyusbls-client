@@ -29,7 +29,7 @@ own codes (`M01`, `M13`, `Q05`, ...). This wrapper handles that for you:
   into queries under the caps; each query counts against the daily quota,
   which the client tracks and enforces before sending.
 - Returns one row per observation with a `date` parsed from the period code
-  (annual averages kept apart), the value as a number (`-`, "not published",
+  (annual figures kept apart), the value as a number (`-`, "not published",
   as missing) and the footnotes kept (`P: preliminary`, `R: revised`, ...).
 - With a key: net and percent changes over 1, 3, 6 and 12 months, annual
   averages and catalog metadata (series title, survey, seasonality, ...).
@@ -128,7 +128,7 @@ bls.surveys("CU")
 
 | column | meaning |
 |---|---|
-| `date` | first day of the period (annual averages: 1 January) |
+| `date` | first day of the period (annual figures: 1 January) |
 | `series_id` | the BLS series id |
 | `frequency` | `monthly`, `quarterly`, `semiannual`, `annual` or `annual_average` |
 | `year`, `period`, `period_name` | as BLS gives them (`2025`, `M10`, `October`) |
@@ -137,8 +137,18 @@ bls.surveys("CU")
 | `net_change_1` ... `pct_change_12` | with `calculations=True` (key) |
 
 Period codes: `M01`-`M12` are months, `Q01`-`Q04` quarters, `S01`-`S02`
-halves and `A01` the year; `M13`, `Q05` and `S03` are annual averages. A code
+halves and `A01` the year; `M13`, `Q05` and `S03` are annual figures. A code
 BLS adds later keeps its row with a missing `date` and `frequency`.
+
+**An `annual_average` is not always an average.** BLS calls `M13`, `Q05` and
+`S03` only "Annual" and does not say how the figure is made. It is the average
+of the months for prices, rates and job openings, but the total of the year for
+flows: hires and separations in the job openings survey
+(`JTU000000000000000HIL`, `JTU000000000000000TSL`) or the work stoppages that
+began in the year (`WSU100`). For the work stoppages in effect (`WSU200`) it is
+neither. This package gives all of them the frequency `annual_average`; the
+value is the one BLS publishes. Compare it with the months before you use it as
+an average.
 
 Without `start` and `end` the last three years are fetched (the API's own
 default). A series BLS does not know adds no rows; BLS's message ("Series

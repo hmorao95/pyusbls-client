@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   file. Pass an earlier `start` to `update_csv` once for that.
 - `uv.lock` moves to wrapkit 0.11.8.
 
+### Documentation
+
+- The README and the docstrings called `M13`, `Q05` and `S03` annual averages.
+  BLS calls them "Annual", and for flows they are the total of the year: hires
+  in 2023 are 70,343 thousand under the frequency `annual_average`, where the
+  average month has 5,862 thousand. The README, the docstrings and the help text
+  now say so. The label and the values are unchanged, so no file needs to be
+  fetched again; check results that took such a figure for a monthly average.
+
 ## [0.1.0] - 2026-12-20
 
 The first release on PyPI (`pip install pyusbls-client`).

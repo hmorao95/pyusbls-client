@@ -118,7 +118,8 @@ class _Cli:
             start (str | None): First year; the last three years by default.
             end (str | None): Last year; the current year by default.
             calculations (bool): Add net and percent changes (needs a key).
-            annual_average (bool): Add annual averages (needs a key).
+            annual_average (bool): Add annual figures: averages, or totals
+                for flows such as hires (needs a key).
             tidy (bool): Return the tidy long shape.
             out (str | None): Write to this file instead.
 

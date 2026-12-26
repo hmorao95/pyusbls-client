@@ -22,8 +22,9 @@ if TYPE_CHECKING:
 # A BLS period code: a letter and two digits.
 _PERIOD = re.compile(r"^([MQSA])(\d{2})$")
 
-# Period codes of annual averages: M13 for monthly series, Q05 for quarterly
-# ones, S03 for semiannual ones.
+# Period codes of annual figures: M13 for monthly series, Q05 for quarterly
+# ones, S03 for semiannual ones. BLS calls them "Annual": averages for most
+# series, totals for flows such as hires.
 _ANNUAL_AVERAGE = frozenset({"M13", "Q05", "S03"})
 
 # Frequency of each period letter, and the highest regular period number.
@@ -59,9 +60,10 @@ def _period_date(year: int, period: str) -> tuple[pd.Timestamp | None, str | Non
 
     ``M01``-``M12`` are months, ``Q01``-``Q04`` quarters, ``S01``-``S02``
     halves and ``A01`` the year. ``M13``, ``Q05`` and ``S03`` are annual
-    averages: they are dated 1 January and have the frequency
+    figures: they are dated 1 January and have the frequency
     ``annual_average``, so they never share a key with the January, first
-    quarter or first half value.
+    quarter or first half value. For flows such as hires the figure is the
+    total of the year, not its average.
 
     Args:
         year (int): The year.

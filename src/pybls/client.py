@@ -6,7 +6,7 @@ productivity and more) through the Public Data API rooted at
 ``https://api.bls.gov/publicAPI/v2/``. Data come from one endpoint,
 ``timeseries/data/``, which takes a JSON POST with a list of series ids, a
 start year and an end year, plus optional flags for catalog metadata, net and
-percent changes and annual averages (those three need a registration key).
+percent changes and annual figures (those three need a registration key).
 
 The API caps every query: without a key (version 1 limits) 25 series and
 10 years per query and 25 queries a day; with a free key (``BLS_API_KEY``)
@@ -16,7 +16,7 @@ seconds. :class:`BLS` hides that behind a small, typed client:
   * :meth:`BLS.get_data` fetches any number of series over any span of years,
     splitting the request into chunks of the per-query series and year caps
     (each chunk is one counted query) and returning one frame with a ``date``
-    parsed from the BLS period code (``M01``-``M12``, ``M13`` annual average,
+    parsed from the BLS period code (``M01``-``M12``, ``M13`` annual figure,
     ``Q01``-``Q05``, ``S01``-``S03``, ``A01``) and the footnotes kept;
   * :meth:`BLS.latest` returns the latest observation of each series;
   * :meth:`BLS.catalog` returns the series' catalog metadata (keyed only);
@@ -552,7 +552,7 @@ class BLS(BaseClient):
             starts (Mapping[str, int] | None): First year of single series,
                 instead of ``start``.
             calculations (bool): Ask for net and percent changes.
-            annual_average (bool): Ask for annual averages.
+            annual_average (bool): Ask for annual figures.
             catalog (bool): Ask for catalog metadata (kept in memory).
 
         Returns:
@@ -686,8 +686,11 @@ class BLS(BaseClient):
             calculations (bool): Add net and percent changes over 1, 3, 6 and
                 12 months (``net_change_1`` ... ``pct_change_12``), where BLS
                 computes them. Needs a key.
-            annual_average (bool): Add annual averages (period ``M13``, ``Q05``
-                or ``S03``, frequency ``annual_average``). Needs a key.
+            annual_average (bool): Add BLS's annual figures (period ``M13``,
+                ``Q05`` or ``S03``, frequency ``annual_average``). They are
+                averages for prices, rates and job openings, but totals of the
+                year for flows such as hires, separations and new work
+                stoppages; BLS does not say which. Needs a key.
             catalog (bool): Also fetch the series' catalog metadata in the
                 same queries, for :meth:`catalog`. Needs a key.
             tidy (bool): Return the tidy shape shared with the sibling
