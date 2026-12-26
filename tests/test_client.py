@@ -828,6 +828,37 @@ def test_update_csv_added_series(
     assert _years_sent(session) == [(["B2", "A1", "C3"], "2020", "2024")]
 
 
+@pytest.mark.parametrize("tidy", [False, True])
+def test_update_csv_series_without_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    tidy: bool,
+) -> None:
+    """This function checks that a series BLS has no data for is named in a warning, with its queries."""
+    monkeypatch.setattr(arguments, "_this_year", lambda: 2024)
+    path = tmp_path / "bls.csv"
+
+    def answer(body: dict[str, Any]) -> _Resp:
+        known = [s for s in body["seriesid"] if s != "NONE1"]
+        return _echo({**body, "seriesid": known})
+
+    session = _FakeSession(answer)
+    client = _client(session)
+    client.update_csv(path, "A1", start=1985, tidy=tidy)
+    for series, sent in (("A1,NONE1", 5), ("NONE1", 4)):
+        session.bodies.clear()
+        caplog.clear()
+        assert client.update_csv(path, series, tidy=tidy).empty
+        assert len(session.bodies) == sent
+        assert "no data for NONE1 from 1985 to 2024" in caplog.text
+        assert "in up to 4 of the 25 queries of a day" in caplog.text
+    caplog.clear()
+    client.update_csv(path, "A1", tidy=tidy)
+    assert not caplog.records
+
+
 def _with_annual(body: dict[str, Any]) -> _Resp:
     """This function answers as ``_echo``, with an annual figure for A1 when they are asked for."""
     answer = _echo(body).json()

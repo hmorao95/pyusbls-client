@@ -1076,6 +1076,38 @@ class BLS(BaseClient):
             )
         return {sid: back if sid in held.series else first for sid in ids}
 
+    def _warn_absent(
+        self, path: Path, held: _Held, fresh: pd.DataFrame, options: Mapping[str, Any]
+    ) -> None:
+        """
+        This method warns of series that neither a CSV nor BLS's answer has rows of.
+
+        Every update asks for them from the CSV's first year, which can use up
+        a small daily quota without a result.
+
+        Args:
+            path (Path): The CSV to update.
+            held (_Held): What it holds.
+            fresh (pd.DataFrame): The rows fetched.
+            options (Mapping[str, Any]): The :meth:`get_data` arguments they
+                were fetched with, ``starts`` included.
+        """
+        known = held.series.union(fresh["series_id"])
+        absent = [sid for sid in options["starts"] if sid not in known]
+        if not absent:
+            return
+        years = _span(held.first.year, options.get("end"))
+        _log.warning(
+            "BLS has no data for %s from %d to %d, and %s holds none: every run "
+            "asks for these years again, in up to %d of the %s queries of a day. "
+            "Leave it out of the series.",
+            ", ".join(absent),
+            *years,
+            path,
+            len(_queries({years: absent}, self.max_series, self.max_years)),
+            self.limit.per_day,
+        )
+
     def _annual_history(
         self, fresh: pd.DataFrame, held: _Held, options: Mapping[str, Any]
     ) -> pd.DataFrame:
@@ -1124,8 +1156,9 @@ class BLS(BaseClient):
         revises seasonally adjusted data for up to five years each year), so
         a five-year look-back is one query per series chunk with or without a
         key. They do not go back before the first year stored. A series the
-        file does not hold yet is fetched from that year, and so are annual
-        figures that are asked for later than the rest. New rows are appended,
+        file does not hold yet is fetched from that year (on every run, with a
+        warning, while BLS has no data for it), and so are annual figures that
+        are asked for later than the rest. New rows are appended,
         changed values and footnotes overwrite stale ones, and stored history
         is kept. Use the same options on every run. The update is wrapkit's
         ``update_frame``: rows are sorted by the key (``year`` as a number),
@@ -1161,8 +1194,10 @@ class BLS(BaseClient):
         if held is not None:
             options["starts"] = self._starts(path, held, ids, lookback_years)
         fresh = self._pandas(ids, options)
-        if held is not None and options.get("annual_average"):
-            fresh = self._annual_history(fresh, held, options)
+        if held is not None:
+            self._warn_absent(path, held, fresh, options)
+            if options.get("annual_average"):
+                fresh = self._annual_history(fresh, held, options)
         if fresh.empty:
             # Nothing to add; an empty answer may lack the columns, so it is
             # not handed to the update's column check.

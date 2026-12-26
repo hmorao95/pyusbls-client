@@ -18,8 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   added a series or the annual figures to a file**, re-fetch the whole file once
   with this version, naming all its series and the options you use for it:
   `update_csv(path, series, lookback_years=200)`, or
-  `update-csv PATH SERIES --lookback-years 200` on the command line. Or delete
-  the file and run the first command again.
+  `update-csv PATH SERIES --lookback-years 200` on the command line, which has no
+  option for the annual figures. Or delete the file and run the first command
+  again. If this needs more queries than a day allows, do it for some of the
+  series at a time.
 - The same `update_csv` or `update-csv` call, run twice, could add years from
   before the first run's `start` and report them as new: the first run without
   `start` stores three years, the look-back read five. It now stops at the first
@@ -41,13 +43,18 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   the file holds rows.
 - The command line printed large values rounded when they stood in a column with
   small ones: an employment of 157,300,476 came out as `1.573005e+08`. Every
-  digit is now printed. Files written with `--out` were always exact; text copied
-  or redirected from the screen is not.
+  digit is now printed, and no zeros are added to give a column the same number
+  of decimals (`4.0`, not `4.000`). Files written with `--out` were always exact;
+  text copied or redirected from the screen is not.
 
 ### Changed
 
 - `lookback_years` no longer reaches back before the first year stored in the
   file. Pass an earlier `start` to `update_csv` once for that.
+- `update_csv` and `update-csv` ask for a series that BLS has no data for from the
+  first year stored in the file, on every run: 12 queries in a file from 1913, of
+  the 25 a day without a key. A warning names the series and the number of
+  queries. Leave such a series out.
 - `uv.lock` moves to wrapkit 0.11.8.
 
 ### Documentation
@@ -62,8 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   and cost series to a new base year every few years and at times revises them
   back to 1947. A file with such a series (`PRS85006093`, say) then holds two
   bases, with a jump where they meet, and BLS's answer gives no sign of it. The
-  README and the docstring now say so. Re-fetch such a file whole after each of
-  these releases, with `lookback_years=200` or `--lookback-years 200`.
+  README and the docstring now say so, and the README how to check a file.
+  Re-fetch such a file whole after each of these releases, with
+  `lookback_years=200` or `--lookback-years 200`.
 - The README said that some answers to queries without a key carry annual figures.
   They do so only when the query asks for them, which the client does with a key
   only. BLS's documentation asks for a key for them; in December 2026 BLS also

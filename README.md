@@ -32,10 +32,11 @@ own codes (`M01`, `M13`, `Q05`, ...). This wrapper handles that for you:
   (annual figures kept apart), the value as a number (`-`, "not published",
   as missing) and the footnotes kept (`P: preliminary`, `R: revised`, ...).
 - With a key: net and percent changes over 1, 3, 6 and 12 months, annual
-  averages and catalog metadata (series title, survey, seasonality, ...).
+  figures and catalog metadata (series title, survey, seasonality, ...).
 - Gives the latest observation of each series, and lists the BLS surveys.
 - Writes CSV, Excel, Parquet or JSON, and keeps a CSV current with new and
-  revised rows (`update_csv`).
+  revised rows (`update_csv`; productivity and cost series need the
+  [whole file again](#files-and-incremental-updates) after a new base year).
 - Returns the tidy long shape shared with its sibling wrappers, and polars
   frames on request. Throttles requests, retries server errors, never
   retries a quota error, and keeps no copy of answers on disk.
@@ -81,7 +82,7 @@ directory. Pass a path with a directory to write elsewhere.
 ### Registration key
 
 Without a key the client uses the keyless limits. A free key raises them
-twentyfold and unlocks calculations, annual averages and catalog data.
+twentyfold and unlocks calculations, annual figures and catalog data.
 Register at <https://data.bls.gov/registrationEngine/> (an email address and a
 CAPTCHA; the key must be renewed once a year) and put it in the environment:
 
@@ -114,7 +115,7 @@ pl_frame = bls.get_data("LNS14000000", start=2020, as_polars=True)
 # The latest observation of each series
 bls.latest(["CUUR0000SA0", "LNS14000000"])
 
-# With a key: changes, annual averages, catalog metadata
+# With a key: changes, annual figures (averages or totals, see below), catalog metadata
 keyed = BLS(api_key="...")  # or BLS_API_KEY
 keyed.get_data("CUUR0000SA0", start=2020, calculations=True, annual_average=True)
 keyed.catalog("CUUR0000SA0")
@@ -130,7 +131,7 @@ bls.surveys("CU")
 |---|---|
 | `date` | first day of the period (annual figures: 1 January) |
 | `series_id` | the BLS series id |
-| `frequency` | `monthly`, `quarterly`, `semiannual`, `annual` or `annual_average` |
+| `frequency` | `monthly`, `quarterly`, `semiannual`, `annual` or `annual_average` (not always an average, see below) |
 | `year`, `period`, `period_name` | as BLS gives them (`2025`, `M10`, `October`) |
 | `value` | the value; missing where BLS writes `-` (not published) |
 | `footnotes` | `code: text` pairs joined by `"; "`, such as `P: preliminary` |
@@ -192,19 +193,25 @@ rows.
 - **A series added later.** A series the file does not hold yet is fetched from
   the first year stored in the file, which can take more queries on that run.
   Annual figures (`annual_average=True`) asked for later than the rest are
-  completed in the same way. Leave out a series that BLS has no data for: it is
-  asked for from the first year on every run.
+  completed in the same way.
+- **A series that BLS has no data for.** It is asked for from the first year on
+  every run, because the file cannot show that it was asked for before. In a file
+  that starts in 1913 that takes 12 of the 25 queries a day without a key. A
+  warning names the series and the number of queries; leave the series out.
 - **Earlier years.** The look-back stops at the first year stored in the file.
   Pass an earlier `start` once, from Python, for more. The command line uses
   `--start` only while the file is missing or holds no rows.
 - **The whole file again.** `lookback_years=200` (`--lookback-years 200`)
-  re-fetches every year from the first one stored.
+  re-fetches every year from the first one stored. If that needs more queries
+  than a day allows, do it for some of the series at a time.
 - **Productivity and cost series.** Five years are not enough for series such as
   `PRS85006093` (output per hour). Every few years BLS moves their index to a new
   base year (the last one was 2017=100, since December 2023), and it also revises
   them back to 1947 at times. A later run then leaves the older rows on the old
   base, with a jump where the two meet. BLS's answer does not name the base, so
-  the client cannot notice. Re-fetch the whole file after such a release.
+  the client cannot notice. To check a file, fetch its first years with
+  `get_data` and compare: other values for the same quarters mean another base
+  or a revision. Re-fetch the whole file then, and after each such release.
 
 ## Downloads and memory
 
