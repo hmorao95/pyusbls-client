@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   year stored in the file. The values in such a file are right; delete the rows
   before your `start` if you do not want them.
 
+- A snapshot (`WRAPKIT_SNAPSHOT=record`) made with a key could not be replayed
+  without one: a span over ten years or a list over 25 series raised
+  `SnapshotMiss`, and calculations, annual figures and catalog data asked for a
+  key. A snapshot made without a key failed in the same way for a reader who had
+  one. Both now replay. Snapshots recorded with 0.1.0 work as they are.
+
 ### Changed
 
 - `lookback_years` no longer reaches back before the first year stored in the

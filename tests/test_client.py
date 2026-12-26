@@ -17,6 +17,8 @@ import pytest  # For fixtures, markers and raises
 import requests  # For transport errors
 from wrapkit.http import QuotaExhausted, RateLimitError  # For the quota and rate errors
 from wrapkit.incremental import SchemaChangeError  # For the column-change error
+from wrapkit.snapshot import SnapshotMiss  # For a request a snapshot does not hold
+from wrapkit.testing import FakeResponse  # For answers a snapshot can store
 from wrapkit.testing import FakeSession as WrapkitSession  # For a caller's session
 
 from pybls import (
@@ -391,6 +393,56 @@ def test_keyed_options_need_a_key(option: str) -> None:
     with pytest.raises(ValueError, match="needs a registration key"):
         client.get_data("A1", 2020, 2020, **{option: True})
     assert session.bodies == []
+
+
+# --------------------------------------------------------------------------- #
+# Snapshots
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(("author", "reader"), [(KEY, None), (None, KEY)])
+def test_replay_with_or_without_a_key(
+    author: str | None,
+    reader: str | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """This function checks that a snapshot replays whether or not it was recorded with a key."""
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "record")
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT_DIR", str(tmp_path))
+    session: Any = _FakeSession()
+    session.responder = lambda body: FakeResponse(json=_echo(body).json())
+    ids = [f"S{i:03d}" for i in range(30)]
+    recorded = BLS(api_key=author, session=session).get_data(ids, 1995, 2024)
+    assert len(session.bodies) == (2 if author else 6)
+
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "replay")
+    client = BLS(api_key=reader, session=WrapkitSession())  # it has no answer to give
+    pd.testing.assert_frame_equal(client.get_data(ids, 1995, 2024), recorded)
+    with pytest.raises(SnapshotMiss, match="holds no answer"):
+        client.get_data(ids, 1990, 2024)
+    with pytest.raises(SnapshotMiss, match="holds no answer"):
+        client.get_data("S001", 2020, 2024)
+
+
+def test_replay_of_keyed_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This function checks that options that need a key are replayed without one, and the key is not stored."""
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "record")
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT_DIR", str(tmp_path))
+    answer = FakeResponse(json=_fixture("data_keyed.json"))
+    author = BLS(api_key=KEY, session=WrapkitSession(answer, answer))
+    options: dict[str, Any] = {"calculations": True, "annual_average": True}
+    ids = "XXSYN0000001,XXSYN0000002"
+    recorded = author.get_data(ids, 2024, 2025, **options)
+    catalog = author.catalog(ids)
+    stored = [p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()]
+    assert stored
+    assert not any(KEY.encode() in content for content in stored)
+
+    monkeypatch.setenv("WRAPKIT_SNAPSHOT", "replay")
+    client = BLS(session=WrapkitSession())
+    pd.testing.assert_frame_equal(client.get_data(ids, 2024, 2025, **options), recorded)
+    pd.testing.assert_frame_equal(client.catalog(ids), catalog)
 
 
 # --------------------------------------------------------------------------- #

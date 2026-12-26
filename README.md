@@ -206,6 +206,13 @@ the catalog metadata of the series it has seen in memory. The only file the
 client keeps is the daily-quota ledger (request times only, no data; see
 below).
 
+For a replication package, wrapkit can record the answers in a folder and give
+them back later without a request. Set `WRAPKIT_SNAPSHOT_DIR` to the folder and
+`WRAPKIT_SNAPSHOT` to `record`, then to `replay`. A replay needs no key, also
+when the snapshot was recorded with one. The code must ask for the same years
+again, so give `end`: without it `get_data()` asks for years up to the current
+one, as `latest()` and `catalog()` always do.
+
 ## Request limits
 
 The [BLS API FAQ](https://www.bls.gov/developers/api_faqs.htm) (read 5

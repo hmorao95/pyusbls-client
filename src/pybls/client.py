@@ -44,6 +44,7 @@ Example:
 
 from __future__ import annotations  # For postponed evaluation of annotations
 
+import contextlib  # For trying a snapshot's other split of a request
 import os  # For the BLS_API_KEY environment variable
 import re  # For recognising the API's quota messages
 from pathlib import Path  # For the output file paths
@@ -62,13 +63,13 @@ from wrapkit.incremental import (
 )
 from wrapkit.io import write_frame  # For the CSV/Excel/Parquet/JSON writers
 from wrapkit.log import RedactFilter, package_logger  # For key redaction and the logger
+from wrapkit.snapshot import SnapshotMiss  # For a query a replayed snapshot lacks
 
 from pybls.arguments import (
-    _chunks,  # For batching series ids
+    _queries,  # For splitting a request into queries
     _series_ids,  # For splitting series ids
     _span,  # For the requested year span
     _this_year,  # For the current year
-    _year_spans,  # For the year windows of a request
 )
 from pybls.exceptions import BLSError  # For the API error type
 from pybls.incremental import _held  # For the series and dates a CSV holds
@@ -518,13 +519,15 @@ class BLS(BaseClient):
         """
         This method refuses a feature that needs a registration key when there is none.
 
+        A replayed snapshot needs no key: nothing is sent.
+
         Args:
             feature (str): The feature, for the message.
 
         Raises:
             ValueError: If the client has no key.
         """
-        if not self.keyed:
+        if not self.keyed and not self._replaying:
             msg = f"{feature} needs a registration key: set {_ENV_KEY} (free, https://data.bls.gov/registrationEngine/)."
             raise ValueError(msg)
 
@@ -559,8 +562,7 @@ class BLS(BaseClient):
             pd.DataFrame: From :func:`_data_frame`.
 
         Raises:
-            QuotaExhausted: If the daily quota runs out; the message says how
-                many queries were sent.
+            SnapshotMiss: If a replayed snapshot does not hold the request.
         """
         ids = _series_ids(series)
         if calculations:
@@ -579,12 +581,7 @@ class BLS(BaseClient):
             "calculations": calculations,
             "annualaverage": annual_average,
         }
-        jobs = [
-            (chunk, span)
-            for (first, last), group in windows.items()
-            for chunk in _chunks(group, self.max_series)
-            for span in _year_spans(first, last, self.max_years)
-        ]
+        jobs = _queries(windows, self.max_series, self.max_years)
         _log.info(
             "BLS data: %d series, %d-%d, %d queries",
             len(ids),
@@ -592,6 +589,41 @@ class BLS(BaseClient):
             max(last for _, last in windows),
             len(jobs),
         )
+        try:
+            return _data_frame(self._answers(jobs, flags))
+        except SnapshotMiss:
+            # Raised by a replay only. A snapshot recorded with a key holds the
+            # request in larger queries than a client without one asks for, and
+            # the other way round: try the other caps before giving up.
+            caps = (
+                (MAX_SERIES, MAX_YEARS)
+                if self.keyed
+                else (MAX_SERIES_KEYED, MAX_YEARS_KEYED)
+            )
+            with contextlib.suppress(SnapshotMiss):
+                return _data_frame(self._answers(_queries(windows, *caps), flags))
+            raise
+
+    def _answers(
+        self, jobs: list[tuple[list[str], tuple[int, int]]], flags: Mapping[str, bool]
+    ) -> list[dict[str, Any]]:
+        """
+        This method sends queries one after another and returns their observations.
+
+        Catalog metadata in the answers is kept in memory.
+
+        Args:
+            jobs (list[tuple[list[str], tuple[int, int]]]): The series and the
+                first and last year of each query.
+            flags (Mapping[str, bool]): The optional fields of the query.
+
+        Returns:
+            list[dict[str, Any]]: From :func:`_observation_rows`.
+
+        Raises:
+            QuotaExhausted: If the daily quota runs out; the message says how
+                many queries were sent.
+        """
         rows: list[dict[str, Any]] = []
         for done, (chunk, (y0, y1)) in enumerate(jobs):
             body: dict[str, Any] = {
@@ -610,7 +642,7 @@ class BLS(BaseClient):
                 if isinstance(item.get("catalog"), dict):
                     self._catalog[str(item.get("seriesID"))] = item["catalog"]
                 rows.extend(_observation_rows(item))
-        return _data_frame(rows)
+        return rows
 
     def _pandas(self, series: object, options: Mapping[str, Any]) -> pd.DataFrame:
         """

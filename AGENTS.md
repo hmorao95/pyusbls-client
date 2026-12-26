@@ -76,6 +76,9 @@ the requirement here.
 - Calculations, annual averages and catalog data need a key: the client
   raises `ValueError` without one instead of letting BLS drop them silently.
   Keyless answers still carry `M13` annual averages for some series.
+- A replayed snapshot needs no key: `_need_key` lets keyed options through, and
+  `_fetch` tries the caps of the other kind of client (with a key or without)
+  when the snapshot lacks a query, since the caps decide how a request is split.
 - BLS writes `-` for a value it did not publish (October 2025 CPI, after the
   lapse in appropriations), with an explanatory footnote: the value is NaN
   and the row is kept.
