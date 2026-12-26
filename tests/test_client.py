@@ -177,6 +177,45 @@ def test_quota_counted_before_sending() -> None:
     assert len(session.bodies) == 26
 
 
+def test_call_over_the_daily_limit_sends_nothing() -> None:
+    """This function checks that a call that needs more queries than a day allows is refused unsent."""
+    session = _FakeSession(_echo)
+    client = _client(session)
+    ids = [f"S{i:03d}" for i in range(60)]
+    message = r"27 queries are needed and 25 are allowed .*\(0 of 27 queries"
+    with pytest.raises(QuotaExhausted, match=message) as info:
+        client.get_data(ids, 1939, 2026)
+    assert "BLS_API_KEY" in str(info.value)
+    assert session.bodies == []
+    keyed = _client(session, key=KEY)
+    many = [f"S{i:05d}" for i in range(50 * 251)]
+    with pytest.raises(QuotaExhausted, match="502 queries are needed") as info:
+        keyed.get_data(many, 2000, 2030)
+    assert "BLS_API_KEY" not in str(info.value)
+    assert session.bodies == []
+
+
+def test_call_over_the_rest_of_the_day_sends_nothing(tmp_path: Path) -> None:
+    """This function checks that a call that needs more queries than are left is refused unsent."""
+    session = _FakeSession(_echo)
+    client = _client(session)
+    client.get_data("A1", 1810, 2026)  # 22 queries
+    with pytest.raises(QuotaExhausted, match=r"4 .* and 3 are left .*\(0 of 4"):
+        client.get_data("A1", 1990, 2026)
+    with pytest.raises(QuotaExhausted, match=r"4 .* and 3 are left"):
+        client.latest([f"S{i:03d}" for i in range(80)])
+    # The queries of the look-back and of an added series are counted together.
+    path = tmp_path / "bls.csv"
+    _client(_FakeSession(_echo), key=KEY).update_csv(path, "A1", start=2001)
+    written = path.read_bytes()
+    with pytest.raises(QuotaExhausted, match=r"4 .* and 3 are left"):
+        client.update_csv(path, "A1,B2", end=2026)
+    assert path.read_bytes() == written
+    assert len(session.bodies) == 22
+    client.get_data("A1", 2000, 2026)
+    assert len(session.bodies) == 25
+
+
 # --------------------------------------------------------------------------- #
 # Fetching
 # --------------------------------------------------------------------------- #

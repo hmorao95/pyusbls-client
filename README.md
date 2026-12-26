@@ -248,7 +248,10 @@ The daily quota is counted over a rolling 24 hours in a ledger on disk
 are kept apart: BLS counts keyless queries per address and keyed ones per
 key. When the quota is used up, `wrapkit.http.QuotaExhausted` (also
 `pybls.QuotaExhausted`) is raised before the query is sent; the message says
-how many queries of the call were sent. Processes running at the same time do
+how many queries of the call were sent. A call that needs more queries than are
+left, or than a day allows (60 series from 1939 need 27 without a key), raises it
+before the first one, because the answers of an unfinished call are lost.
+Processes running at the same time do
 not lock the ledger, so they can undercount. Other users of the same address
 (or key) also count at BLS but not in this ledger.
 

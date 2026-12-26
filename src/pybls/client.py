@@ -47,6 +47,7 @@ from __future__ import annotations  # For postponed evaluation of annotations
 import contextlib  # For trying a snapshot's other split of a request
 import os  # For the BLS_API_KEY environment variable
 import re  # For recognising the API's quota messages
+import time  # For counting the queries of the last 24 hours
 from pathlib import Path  # For the output file paths
 from typing import TYPE_CHECKING, Any, Literal, overload, override  # For type hints
 
@@ -531,6 +532,45 @@ class BLS(BaseClient):
             msg = f"{feature} needs a registration key: set {_ENV_KEY} (free, https://data.bls.gov/registrationEngine/)."
             raise ValueError(msg)
 
+    def _need_quota(self, needed: int) -> None:
+        """
+        This method refuses a call that the daily quota cannot complete, before it sends anything.
+
+        The answers of a call that stops half way are lost, so sending the
+        queries that are left would only use them up.
+
+        Args:
+            needed (int): The queries of the call.
+
+        Raises:
+            QuotaExhausted: If more queries are needed than a day allows, or
+                than are left of the last 24 hours. With none left, the
+                throttle raises its own error at the first query.
+        """
+        allowed = self.limit.per_day
+        if self._replaying or allowed is None:
+            return
+        # wrapkit has no public count of the queries sent.
+        ledger = getattr(self._throttle, "_ledger", None)
+        now, day = time.time(), 86400.0
+        sent = [t for t in ledger.times if t > now - day] if ledger else []
+        left = allowed - len(sent)
+        if needed > allowed:
+            room = f"{allowed} are allowed in 24 hours"
+            advice = "Ask for fewer series or years."
+        elif 0 < left < needed:
+            room = f"{left} are left of the {allowed} allowed in 24 hours"
+            hours = (sorted(sent)[needed - left - 1] + day - now) / 3600
+            advice = f"Ask for fewer series or years, or again in {hours:.1f} h."
+        else:
+            return
+        hint = "" if self.keyed else f" {_KEY_HINT}"
+        msg = (
+            f"{needed} queries are needed and {room}. {advice}{hint} "
+            f"(0 of {needed} queries of this call were sent.)"
+        )
+        raise QuotaExhausted(msg)
+
     # ------------------------------------------------------------------ #
     # Data
     # ------------------------------------------------------------------ #
@@ -589,6 +629,7 @@ class BLS(BaseClient):
             max(last for _, last in windows),
             len(jobs),
         )
+        self._need_quota(len(jobs))
         try:
             return _data_frame(self._answers(jobs, flags))
         except SnapshotMiss:

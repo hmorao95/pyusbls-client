@@ -32,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   key. A snapshot made without a key failed in the same way for a reader who had
   one. Both now replay. Snapshots recorded with 0.1.0 work as they are.
 
+- A call that needs more queries than the daily quota has left, such as 60 series
+  from 1939 without a key (27 queries, 25 a day), sent all that were left, raised
+  `QuotaExhausted` and returned nothing. It now raises `QuotaExhausted` before
+  the first query and gives both numbers.
+
 ### Changed
 
 - `lookback_years` no longer reaches back before the first year stored in the

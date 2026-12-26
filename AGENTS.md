@@ -57,6 +57,8 @@ the requirement here.
   key `api.bls.gov` (no key) or `api.bls.gov-keyed` (key). The two keys keep
   the two daily ledgers apart: BLS counts keyless queries per address and
   keyed ones per key, and one shared ledger would apply the keyless 25.
+  `_need_quota` refuses a call that needs more queries than are left before it
+  sends the first.
 - `BLS` declares its settings as `BaseClient` class attributes
   (`force_user_agent = False`, so a caller's session keeps its own
   User-Agent) and overrides documented hooks: `_resolve_key` (an empty
